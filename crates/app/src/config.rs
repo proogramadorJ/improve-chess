@@ -68,6 +68,15 @@ impl AppConfig {
             .map(|d| d.config_dir().join("config.toml"))
     }
 
+    /// Caminho da base de partidas (`games.db` no diretório de dados do SO).
+    /// `IC_DB=/caminho/games.db` usa outra base (testes, várias bases).
+    pub fn database_path() -> Option<PathBuf> {
+        std::env::var_os("IC_DB").map(PathBuf::from).or_else(|| {
+            ProjectDirs::from("com", "ImproveChess", "improve-chess")
+                .map(|d| d.data_dir().join("games.db"))
+        })
+    }
+
     /// Carrega a configuração; usa os padrões se o arquivo não existir ou for inválido.
     pub fn load(path: &Path) -> Self {
         match std::fs::read_to_string(path) {

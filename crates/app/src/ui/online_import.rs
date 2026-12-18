@@ -4,34 +4,79 @@ use ic_import::source::{FetchProgress, TimeClass, UserGamesQuery};
 
 use crate::i18n::Strings;
 
-/// Períodos oferecidos (em meses; `None` = todas as partidas).
-const PERIODS: [Option<usize>; 5] = [Some(1), Some(3), Some(6), Some(12), None];
+/// Período a importar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Period {
+    /// Desde a última importação deste usuário (incremental).
+    SinceLast,
+    Months(usize),
+    All,
+}
+
+/// Períodos fixos oferecidos.
+const PERIODS: [Period; 5] = [
+    Period::Months(1),
+    Period::Months(3),
+    Period::Months(6),
+    Period::Months(12),
+    Period::All,
+];
 
 /// Estado da janela.
 #[derive(Debug)]
 pub struct ChessComDialog {
     pub username: String,
-    pub months: Option<usize>,
+    pub period: Period,
     /// Ritmos marcados, na ordem de [`TimeClass::ALL`].
     pub classes: [bool; 4],
     pub error: Option<String>,
+    /// Última importação de `mark_user` (`"AAAA/MM"`), consultada na base.
+    last_mark: Option<String>,
+    mark_user: Option<String>,
 }
 
 impl ChessComDialog {
     pub fn new(username: Option<&str>) -> Self {
         Self {
             username: username.unwrap_or_default().to_owned(),
-            months: Some(3),
+            period: Period::Months(3),
             classes: [true; 4],
             error: None,
+            last_mark: None,
+            mark_user: None,
         }
+    }
+
+    /// Usuário cuja marca de importação precisa ser consultada (se mudou).
+    pub fn mark_needed(&self) -> Option<String> {
+        let user = self.username.trim();
+        (self.mark_user.as_deref() != Some(user)).then(|| user.to_owned())
+    }
+
+    /// Informa a marca da última importação do usuário atual.
+    pub fn set_mark(&mut self, user: String, mark: Option<String>) {
+        // Com uma marca, a importação incremental vira o padrão.
+        if mark.is_some() && self.last_mark.is_none() {
+            self.period = Period::SinceLast;
+        }
+        if mark.is_none() && self.period == Period::SinceLast {
+            self.period = Period::Months(3);
+        }
+        self.last_mark = mark;
+        self.mark_user = Some(user);
     }
 
     pub fn query(&self) -> UserGamesQuery {
         let all = self.classes.iter().all(|c| *c);
+        let (months, since) = match self.period {
+            Period::Months(n) => (Some(n), None),
+            Period::All => (None, None),
+            Period::SinceLast => (None, self.last_mark.clone()),
+        };
         UserGamesQuery {
             username: self.username.trim().to_owned(),
-            months: self.months,
+            months,
+            since,
             time_classes: if all {
                 Vec::new()
             } else {
@@ -54,11 +99,12 @@ pub enum ChessComAction {
     AddAccount,
 }
 
-fn period_label(tr: &Strings, months: Option<usize>) -> String {
-    match months {
-        Some(1) => tr.period_last_month.to_owned(),
-        Some(n) => (tr.period_months)(n),
-        None => tr.period_all.to_owned(),
+fn period_label(tr: &Strings, period: Period, mark: Option<&str>) -> String {
+    match period {
+        Period::SinceLast => (tr.period_since_last)(mark.unwrap_or("?")),
+        Period::Months(1) => tr.period_last_month.to_owned(),
+        Period::Months(n) => (tr.period_months)(n),
+        Period::All => tr.period_all.to_owned(),
     }
 }
 
@@ -147,10 +193,13 @@ fn form(ui: &mut egui::Ui, tr: &Strings, dialog: &mut ChessComDialog, accounts: 
 
             ui.label(tr.period);
             egui::ComboBox::from_id_salt("chess_com_period")
-                .selected_text(period_label(tr, dialog.months))
+                .selected_text(period_label(tr, dialog.period, dialog.last_mark.as_deref()))
                 .show_ui(ui, |ui| {
-                    for p in PERIODS {
-                        ui.selectable_value(&mut dialog.months, p, period_label(tr, p));
+                    let mark = dialog.last_mark.clone();
+                    let since = mark.as_ref().map(|_| Period::SinceLast);
+                    for p in since.into_iter().chain(PERIODS) {
+                        let label = period_label(tr, p, mark.as_deref());
+                        ui.selectable_value(&mut dialog.period, p, label);
                     }
                 });
             ui.end_row();
@@ -211,6 +260,22 @@ fn footer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn incremental_period_follows_the_mark() {
+        let mut d = ChessComDialog::new(Some("pedro"));
+        assert_eq!(d.mark_needed().as_deref(), Some("pedro"));
+        d.set_mark("pedro".into(), Some("2025/02".into()));
+        assert_eq!(d.mark_needed(), None);
+        assert_eq!(d.period, Period::SinceLast);
+        let q = d.query();
+        assert_eq!((q.months, q.since.as_deref()), (None, Some("2025/02")));
+
+        // Outro usuário, sem importações: volta ao padrão (nunca "todas").
+        d.username = "outro".into();
+        d.set_mark("outro".into(), None);
+        assert_eq!(d.period, Period::Months(3));
+    }
 
     #[test]
     fn query_omits_filter_when_all_classes_are_checked() {

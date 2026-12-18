@@ -148,6 +148,38 @@ pub const STRINGS: Strings = Strings {
     col_opening: "Apertura",
     all_openings: "Todas las aperturas",
     opening_unknown: "Sin apertura indicada",
+    my_database: "Mi base",
+    open_my_database: "Mi base…",
+    tb_database: "Base",
+    tb_database_hint: "Abrir las partidas guardadas en tu base",
+    import_pgn_to_db: "Importar PGN a mi base…",
+    save_to_db: "Guardar en mi base",
+    add_all_to_db: "Añadir todas a mi base",
+    game_saved_to_db: "Partida guardada en tu base.",
+    game_already_in_db: "Esta partida ya está en tu base.",
+    db_empty: "Tu base está vacía. Importa partidas de Chess.com o de un archivo PGN (menú Archivo).",
+    period_since_last: |m| format!("Desde la última importación ({m})"),
+    import_report: |added, existing| {
+        let new = match added {
+            0 => "Ninguna partida nueva".to_owned(),
+            1 => "1 partida nueva importada".to_owned(),
+            n => format!("{n} partidas nuevas importadas"),
+        };
+        if existing == 0 {
+            format!("{new}.")
+        } else {
+            format!(
+                "{new}; {existing} ya {} en tu base.",
+                if existing == 1 { "estaba" } else { "estaban" }
+            )
+        }
+    },
+    import_skipped: |n| format!("{n} con errores ignorada(s)."),
+    db_unavailable: |e| format!("No se pudo abrir la base de partidas: {e}"),
+    err_db: |e| format!("Error en la base de partidas: {e}"),
+    err_db_not_found: "La partida ya no está en la base.",
+    err_db_corrupt: |e| format!("No se pudo leer una partida guardada: {e}"),
+    err_db_too_new: "La base fue creada por una versión más reciente de Improve Chess. Actualiza el programa.",
     my_score: |w, d, l| format!("Tú: +{w} ={d} -{l}"),
     eval_bar_hint: |score, depth| format!("Evaluación: {score} (profundidad {depth})"),
     eval_bar_no_analysis: "Sin análisis. Inicia el motor para ver la evaluación.",

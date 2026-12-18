@@ -60,6 +60,12 @@ fn hash(pos: &Chess) -> Zobrist64 {
     pos.zobrist_hash(EnPassantMode::Legal)
 }
 
+/// Chave estável de uma posição (hash Zobrist de 64 bits, ignora os contadores
+/// de lances). Usada para indexar posições, por exemplo na base de partidas.
+pub fn position_key(pos: &Chess) -> u64 {
+    hash(pos).0
+}
+
 impl OpeningBook {
     /// Monta a base a partir de arquivos TSV (`eco<TAB>name<TAB>pgn`, com cabeçalho).
     pub fn parse(sources: &[&'static str]) -> Self {

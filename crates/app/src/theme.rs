@@ -49,6 +49,9 @@ pub mod board {
     pub const PROMOTION_HOVER: Color32 = Color32::from_rgb(235, 150, 60);
 }
 
+/// Fundo do aviso temporário (importações, gravações).
+pub const TOAST_BG: Color32 = Color32::from_rgb(46, 125, 50);
+
 /// Cores da notação.
 pub mod notation {
     use super::Color32;

@@ -26,6 +26,22 @@ pub struct Archive {
     pub month: u8,
 }
 
+impl Archive {
+    /// Marca de importação (`"2025/01"`).
+    pub fn mark(&self) -> String {
+        format!("{}/{:02}", self.year, self.month)
+    }
+
+    pub fn parse(mark: &str) -> Option<Self> {
+        let (y, m) = mark.trim().split_once('/')?;
+        let month = m.parse().ok().filter(|m| (1..=12).contains(m))?;
+        Some(Self {
+            year: y.parse().ok()?,
+            month,
+        })
+    }
+}
+
 /// Cliente da API do Chess.com.
 #[derive(Debug)]
 pub struct ChessCom<C> {
@@ -107,16 +123,23 @@ impl<C: HttpClient> GameSource for ChessCom<C> {
         let mut archives = self.archives(&query.username)?;
         // Mais recentes primeiro: limita pelos últimos N meses.
         archives.reverse();
+        if let Some(since) = query.since.as_deref().and_then(Archive::parse) {
+            archives.retain(|a| *a >= since);
+        }
         if let Some(n) = query.months {
             archives.truncate(n);
         }
+        let latest = archives.first().map(Archive::mark);
 
         let mut state = FetchProgress {
             done: 0,
             total: archives.len(),
             games: 0,
         };
-        let mut result = FetchedGames::default();
+        let mut result = FetchedGames {
+            latest,
+            ..FetchedGames::default()
+        };
         if progress(state).is_break() {
             return Err(ImportError::Cancelled);
         }
@@ -307,6 +330,7 @@ mod tests {
             username: "pedro".into(),
             months: None,
             time_classes: vec![TimeClass::Blitz],
+            since: None,
         };
         let mut steps = Vec::new();
         let fetched = api
@@ -390,6 +414,35 @@ mod tests {
             api.archives("pedro").unwrap_err(),
             ImportError::InvalidResponse(_)
         ));
+    }
+
+    #[test]
+    fn incremental_import_starts_at_the_mark() {
+        let api = ChessCom::new(fake());
+        let q = UserGamesQuery {
+            username: "pedro".into(),
+            since: Some("2024/12".into()),
+            ..UserGamesQuery::default()
+        };
+        let fetched = fetch(&api, &q);
+        assert_eq!(whites(&fetched), ["b", "a", "c", "e"]);
+        assert_eq!(fetched.latest.as_deref(), Some("2025/01"));
+        assert!(
+            !api.client
+                .requests
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|r| r.contains("2024/11"))
+        );
+        assert_eq!(
+            Archive::parse("2024/7"),
+            Some(Archive {
+                year: 2024,
+                month: 7
+            })
+        );
+        assert_eq!(Archive::parse("lixo"), None);
     }
 
     #[test]

@@ -14,6 +14,7 @@ mod es;
 mod pt_br;
 
 use ic_core::{CoreError, Outcome};
+use ic_db::DbError;
 use ic_engine::EngineError;
 use ic_import::{ImportError, source::TimeClass};
 use serde::{Deserialize, Serialize};
@@ -187,6 +188,24 @@ pub struct Strings {
     pub col_opening: &'static str,
     pub all_openings: &'static str,
     pub opening_unknown: &'static str,
+    pub my_database: &'static str,
+    pub open_my_database: &'static str,
+    pub tb_database: &'static str,
+    pub tb_database_hint: &'static str,
+    pub import_pgn_to_db: &'static str,
+    pub save_to_db: &'static str,
+    pub add_all_to_db: &'static str,
+    pub game_saved_to_db: &'static str,
+    pub game_already_in_db: &'static str,
+    pub db_empty: &'static str,
+    pub period_since_last: fn(&str) -> String,
+    pub import_report: fn(usize, usize) -> String,
+    pub import_skipped: fn(usize) -> String,
+    pub db_unavailable: fn(&str) -> String,
+    pub err_db: fn(&str) -> String,
+    pub err_db_not_found: &'static str,
+    pub err_db_corrupt: fn(&str) -> String,
+    pub err_db_too_new: &'static str,
     pub my_score: fn(usize, usize, usize) -> String,
     pub eval_bar_hint: fn(&str, u32) -> String,
     pub eval_bar_no_analysis: &'static str,
@@ -271,6 +290,16 @@ impl Strings {
             ImportError::RateLimited => self.err_rate_limited.to_owned(),
             ImportError::InvalidResponse(e) => (self.err_invalid_response)(e),
             ImportError::Cancelled => self.import_cancelled.to_owned(),
+        }
+    }
+
+    pub fn db_error(&self, e: &DbError) -> String {
+        match e {
+            DbError::Sqlite(e) => (self.err_db)(&e.to_string()),
+            DbError::Io(e) => (self.err_db)(&e.to_string()),
+            DbError::NotFound(_) => self.err_db_not_found.to_owned(),
+            DbError::Corrupt { reason, .. } => (self.err_db_corrupt)(reason),
+            DbError::TooNew(_) => self.err_db_too_new.to_owned(),
         }
     }
 

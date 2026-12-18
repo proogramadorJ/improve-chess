@@ -50,6 +50,9 @@ pub struct UserGamesQuery {
     pub username: String,
     /// Quantos meses mais recentes buscar (`None` = todos).
     pub months: Option<usize>,
+    /// Só meses a partir deste (`"AAAA/MM"`, inclusive): importação incremental.
+    /// O mês da marca é baixado de novo, pois pode ter ficado incompleto.
+    pub since: Option<String>,
     /// Ritmos aceitos (vazio = todos).
     pub time_classes: Vec<TimeClass>,
 }
@@ -77,6 +80,9 @@ pub struct FetchedGames {
     /// Partidas, da mais recente para a mais antiga.
     pub games: Vec<Game>,
     pub skipped: usize,
+    /// Marca do período mais recente baixado (`"AAAA/MM"`), para a próxima
+    /// importação incremental.
+    pub latest: Option<String>,
 }
 
 /// Uma fonte de partidas online.

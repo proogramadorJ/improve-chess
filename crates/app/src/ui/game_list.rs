@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use egui::RichText;
-use ic_core::{Game, Opening, Outcome, PlayerProfile};
+use ic_core::{Headers, Opening, Outcome, PlayerProfile};
 
 use crate::i18n::Strings;
 
@@ -111,18 +111,33 @@ fn outcome_color(ui: &egui::Ui, outcome: Outcome) -> egui::Color32 {
     }
 }
 
+/// Dados de uma partida para a lista (sem os lances).
+#[derive(Debug, Clone)]
+pub struct ListEntry {
+    pub headers: Headers,
+    pub opening: Opening,
+    /// Meios-lances da linha principal.
+    pub plies: u32,
+}
+
 /// Partidas exibidas na lista.
 #[derive(Debug, Clone, Copy)]
 pub struct Database<'a> {
     pub name: &'a str,
-    pub games: &'a [Game],
-    /// Abertura de cada partida (mesma ordem de `games`), calculada ao carregar.
-    pub openings: &'a [Opening],
+    pub entries: &'a [ListEntry],
     /// Partida aberta no momento.
     pub current: Option<usize>,
 }
 
-/// Mostra a janela com a lista de partidas. Retorna o índice escolhido.
+/// Escolha feita na lista.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pick {
+    pub index: usize,
+    /// Duplo clique: abrir e fechar a lista.
+    pub close: bool,
+}
+
+/// Mostra a janela com a lista de partidas. Retorna a partida escolhida.
 #[expect(
     clippy::too_many_lines,
     reason = "tabela com filtros e colunas; dividir não ajuda"
@@ -134,14 +149,24 @@ pub fn window(
     db: Database<'_>,
     state: &mut GameListState,
     profile: &PlayerProfile,
-) -> Option<usize> {
+) -> Option<Pick> {
     let Database {
         name: title,
-        games,
-        openings,
+        entries,
         current,
     } = db;
-    let mut chosen = None;
+    let mut chosen: Option<Pick> = None;
+    // Clique seleciona; duplo clique abre e fecha a janela.
+    let mut pick = |resp: &egui::Response, index: usize| {
+        if resp.double_clicked() {
+            chosen = Some(Pick { index, close: true });
+        } else if resp.clicked() {
+            chosen = Some(Pick {
+                index,
+                close: false,
+            });
+        }
+    };
     let has_profile = !profile.is_empty();
     egui::Window::new((tr.games_window)(title))
         .id(egui::Id::unique("game_list_window"))
@@ -151,9 +176,9 @@ pub fn window(
             let needle = state.filter.to_lowercase();
             // Filtros de texto e "só minhas"; a abertura é filtrada depois, para
             // a caixa de aberturas contar só as partidas que passam nos demais.
-            let base: Vec<usize> = (0..games.len())
+            let base: Vec<usize> = (0..entries.len())
                 .filter(|&i| {
-                    let h = &games[i].headers;
+                    let h = &entries[i].headers;
                     if state.only_mine && has_profile && profile.side(h).is_none() {
                         return false;
                     }
@@ -163,17 +188,17 @@ pub fn window(
                             h.white(),
                             h.black(),
                             h.event(),
-                            openings[i].label()
+                            entries[i].opening.label()
                         )
                         .to_lowercase()
                         .contains(&needle)
                 })
                 .collect();
-            let (families, unknown) = family_counts(base.iter().map(|&i| &openings[i]));
+            let (families, unknown) = family_counts(base.iter().map(|&i| &entries[i].opening));
             let visible: Vec<usize> = base
                 .iter()
                 .copied()
-                .filter(|&i| state.opening.accepts(&openings[i]))
+                .filter(|&i| state.opening.accepts(&entries[i].opening))
                 .collect();
 
             ui.horizontal(|ui| {
@@ -187,7 +212,7 @@ pub fn window(
                 if has_profile {
                     let (mut w, mut d, mut l) = (0, 0, 0);
                     for &i in &visible {
-                        match profile.outcome(&games[i].headers) {
+                        match profile.outcome(&entries[i].headers) {
                             Some(Outcome::Win) => w += 1,
                             Some(Outcome::Draw) => d += 1,
                             Some(Outcome::Loss) => l += 1,
@@ -201,6 +226,9 @@ pub fn window(
                 }
             });
             ui.separator();
+            if entries.is_empty() {
+                ui.weak(tr.db_empty);
+            }
 
             let columns = if has_profile { 9 } else { 8 };
             egui::ScrollArea::both()
@@ -230,20 +258,17 @@ pub fn window(
                             ui.end_row();
 
                             for &i in &visible {
-                                let g = &games[i];
-                                let h = &g.headers;
+                                let entry = &entries[i];
+                                let h = &entry.headers;
                                 let selected = current == Some(i);
-                                if ui.selectable_label(selected, (i + 1).to_string()).clicked() {
-                                    chosen = Some(i);
-                                }
+                                let resp = ui.selectable_label(selected, (i + 1).to_string());
+                                pick(&resp, i);
                                 if has_profile {
                                     let text =
                                         profile.outcome(h).map_or_else(RichText::default, |o| {
                                             RichText::new(tr.outcome(o)).color(outcome_color(ui, o))
                                         });
-                                    if ui.selectable_label(selected, text).clicked() {
-                                        chosen = Some(i);
-                                    }
+                                    pick(&ui.selectable_label(selected, text), i);
                                 }
                                 for (text, player) in
                                     [(h.white(), true), (h.black(), true), (h.result(), false)]
@@ -252,26 +277,20 @@ pub fn window(
                                     if player && profile.matches(h, text) {
                                         rich = rich.strong();
                                     }
-                                    if ui.selectable_label(selected, rich).clicked() {
-                                        chosen = Some(i);
-                                    }
+                                    pick(&ui.selectable_label(selected, rich), i);
                                 }
-                                let label = openings[i].label();
+                                let label = entry.opening.label();
                                 let cell = ui.selectable_label(selected, shorten(&label, 40));
                                 let cell = if label.chars().count() > 40 {
                                     cell.on_hover_text(&label)
                                 } else {
                                     cell
                                 };
-                                if cell.clicked() {
-                                    chosen = Some(i);
-                                }
+                                pick(&cell, i);
                                 for text in [h.event(), h.get("Date").unwrap_or("")] {
-                                    if ui.selectable_label(selected, text).clicked() {
-                                        chosen = Some(i);
-                                    }
+                                    pick(&ui.selectable_label(selected, text), i);
                                 }
-                                ui.label(g.mainline().len().div_ceil(2).to_string());
+                                ui.label(entry.plies.div_ceil(2).to_string());
                                 ui.end_row();
                             }
                         });

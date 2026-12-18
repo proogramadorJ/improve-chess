@@ -144,6 +144,38 @@ pub const STRINGS: Strings = Strings {
     col_opening: "Opening",
     all_openings: "All openings",
     opening_unknown: "No opening info",
+    my_database: "My database",
+    open_my_database: "My database…",
+    tb_database: "Database",
+    tb_database_hint: "Open the games saved in your database",
+    import_pgn_to_db: "Import PGN into my database…",
+    save_to_db: "Save to my database",
+    add_all_to_db: "Add all to my database",
+    game_saved_to_db: "Game saved to your database.",
+    game_already_in_db: "This game is already in your database.",
+    db_empty: "Your database is empty. Import games from Chess.com or from a PGN file (File menu).",
+    period_since_last: |m| format!("Since last import ({m})"),
+    import_report: |added, existing| {
+        let new = match added {
+            0 => "No new games".to_owned(),
+            1 => "1 new game imported".to_owned(),
+            n => format!("{n} new games imported"),
+        };
+        if existing == 0 {
+            format!("{new}.")
+        } else {
+            format!(
+                "{new}; {existing} {} already in your database.",
+                if existing == 1 { "was" } else { "were" }
+            )
+        }
+    },
+    import_skipped: |n| format!("{n} with errors ignored."),
+    db_unavailable: |e| format!("Could not open your game database: {e}"),
+    err_db: |e| format!("Database error: {e}"),
+    err_db_not_found: "The game is no longer in the database.",
+    err_db_corrupt: |e| format!("A stored game could not be read: {e}"),
+    err_db_too_new: "The database was created by a newer version of Improve Chess. Update the app.",
     my_score: |w, d, l| format!("You: +{w} ={d} -{l}"),
     eval_bar_hint: |score, depth| format!("Evaluation: {score} (depth {depth})"),
     eval_bar_no_analysis: "No analysis. Start the engine to see the evaluation.",

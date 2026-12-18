@@ -10,23 +10,21 @@
 //! └────────────────── barra de status (FEN) ─────────────┘
 //! ```
 
-use std::{
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+mod collection;
+
+use std::{path::PathBuf, sync::Arc, time::Instant};
 
 use egui::{Key, KeyboardShortcut, Modifiers};
-use ic_core::{
-    Game, NodeId, Opening,
-    opening_book::{game_opening, opening_at},
-};
+use ic_core::{Game, NodeId, opening_book::opening_at};
+use ic_db::GameStore;
 use ic_engine::{Analyzer, EngineError, EngineProcess};
-use ic_import::pgn::{self, ParsedGames};
+use ic_import::pgn;
 use shakmaty::{Move, uci::UciMove};
 
 use crate::{
     config::AppConfig,
     i18n::{Language, Strings},
+    library::Library,
     online::ImportJob,
     theme,
     ui::{
@@ -37,7 +35,7 @@ use crate::{
         eval_bar::{self, Evaluation},
         game_list::{self, GameListState},
         notation::{self, NotationAction},
-        online_import::{self, ChessComAction, ChessComDialog, ImportStatus},
+        online_import::Period,
     },
 };
 
@@ -50,12 +48,21 @@ pub struct ImproveChessApp {
     config: AppConfig,
     config_path: Option<PathBuf>,
 
-    /// Partidas do último PGN carregado.
-    database: Vec<Game>,
-    database_name: String,
-    /// Abertura de cada partida do banco (pela base de aberturas), em cache.
-    database_openings: Vec<Opening>,
+    /// Coleção exibida na lista (arquivo aberto ou a base do usuário).
+    library: Library,
+    /// Posição da partida atual na coleção.
     game_index: Option<usize>,
+    /// Base de partidas (SQLite). `None` se não pôde ser aberta.
+    store: Option<GameStore>,
+    db_path: Option<PathBuf>,
+    /// Mensagem do erro ao abrir a base, se houve.
+    db_open_error: Option<String>,
+    /// Id da partida atual na base (edições são salvas nela).
+    game_db_id: Option<i64>,
+    /// PGN da partida atual como está na base (para saber se mudou).
+    saved_pgn: String,
+    /// Aviso temporário (mensagem e quando apareceu).
+    toast: Option<(String, Instant)>,
     list: GameListState,
     /// Importação online em andamento.
     import_job: Option<ImportJob>,
@@ -87,14 +94,30 @@ impl ImproveChessApp {
             .map(AppConfig::load)
             .unwrap_or_default();
 
+        let db_path = AppConfig::database_path();
+        let (store, db_open_error) = match db_path.as_deref().map(GameStore::open) {
+            Some(Ok(store)) => (Some(store), None),
+            Some(Err(e)) => {
+                tracing::error!("could not open the game database: {e}");
+                let tr = config.language.strings();
+                (None, Some((tr.db_unavailable)(&tr.db_error(&e))))
+            }
+            None => (None, None),
+        };
+
         let mut app = Self {
             board: BoardState::new(config.board_flipped),
             config,
             config_path,
-            database: Vec::new(),
-            database_name: String::new(),
-            database_openings: Vec::new(),
+            library: Library::default(),
             game_index: None,
+            store,
+            db_path,
+            status: db_open_error.clone(),
+            db_open_error,
+            game_db_id: None,
+            saved_pgn: String::new(),
+            toast: None,
             list: GameListState::default(),
             import_job: None,
             game: Game::new(),
@@ -104,7 +127,6 @@ impl ImproveChessApp {
             analysis_on: false,
             engine_error: None,
             dialogs: Dialogs::default(),
-            status: None,
             window_title: String::new(),
             #[cfg(debug_assertions)]
             dev_screenshot: crate::dev_screenshot::DevScreenshot::from_env(),
@@ -132,11 +154,12 @@ impl ImproveChessApp {
                     (std::env::var("IC_DEV_USER"), &mut app.dialogs.chess_com)
                 {
                     d.username = user;
-                    d.months = Some(1);
-                    app.import_job = Some(ImportJob::chess_com(d.query(), cc.egui_ctx.clone()));
+                    d.period = Period::Months(1);
+                    app.start_chess_com_import(&cc.egui_ctx);
                 }
             }
             Ok("game_list") => app.dialogs.game_list_open = true,
+            Ok("database") => app.open_my_database(),
             _ => {}
         }
         // Desenvolvimento: `IC_DEV_PLY=n` avança n lances na linha principal.
@@ -167,8 +190,10 @@ impl ImproveChessApp {
 
     // ---------------------------------------------------------------- partida
 
+    /// Mostra `game`. Não pertence à base até ser salva (ver `collection`).
     fn set_game(&mut self, game: Game) {
         self.game = game;
+        self.game_db_id = None;
         self.current = NodeId::ROOT;
         self.scroll_to_current = true;
         self.board.clear_selection();
@@ -217,189 +242,6 @@ impl ImproveChessApp {
         self.store_current_game();
         self.game_index = None;
         self.set_game(Game::new());
-    }
-
-    /// Guarda as edições da partida atual de volta no banco carregado.
-    fn store_current_game(&mut self) {
-        if let Some(i) = self.game_index
-            && let Some(slot) = self.database.get_mut(i)
-        {
-            *slot = self.game.clone();
-            // A abertura pode ter mudado com lances editados.
-            if let Some(o) = self.database_openings.get_mut(i) {
-                *o = game_opening(&self.game);
-            }
-        }
-    }
-
-    fn select_game(&mut self, index: usize) {
-        if Some(index) == self.game_index {
-            return;
-        }
-        self.store_current_game();
-        if let Some(g) = self.database.get(index).cloned() {
-            self.game_index = Some(index);
-            self.set_game(g);
-        }
-    }
-
-    fn step_game(&mut self, delta: isize) {
-        let Some(i) = self.game_index else { return };
-        if let Some(next) = i
-            .checked_add_signed(delta)
-            .filter(|n| *n < self.database.len())
-        {
-            self.select_game(next);
-        }
-    }
-
-    // ----------------------------------------------------------- importação
-
-    fn apply_parsed(&mut self, parsed: ParsedGames, name: String) {
-        let failed = parsed.errors.len();
-        self.load_database(parsed.games, failed, name, parsed.errors.first());
-    }
-
-    /// Substitui o banco carregado. `first_error` explica o fracasso se não houver partidas.
-    fn load_database(
-        &mut self,
-        games: Vec<Game>,
-        failed: usize,
-        name: String,
-        first_error: Option<&ic_import::ImportError>,
-    ) {
-        let ok = games.len();
-        if ok == 0 {
-            let tr = self.tr();
-            self.status = Some(match first_error {
-                Some(e) => (tr.no_valid_games)(&tr.import_error(e)),
-                None => tr.no_games_found.to_owned(),
-            });
-            return;
-        }
-        self.store_current_game();
-        self.database_openings = games.iter().map(game_opening).collect();
-        self.database = games;
-        self.database_name = name;
-        self.game_index = None;
-        self.select_game(0);
-        self.dialogs.game_list_open = ok > 1;
-        let tr = self.tr();
-        self.status = Some(if failed > 0 {
-            (tr.games_loaded_with_errors)(ok, failed)
-        } else {
-            (tr.games_loaded)(ok)
-        });
-    }
-
-    fn load_pgn_file(&mut self, path: &Path) {
-        let result = std::fs::File::open(path)
-            .map_err(ic_import::ImportError::from)
-            .and_then(|f| pgn::read_pgn(std::io::BufReader::new(f)));
-        match result {
-            Ok(parsed) => {
-                let name = path.file_name().map_or_else(
-                    || path.display().to_string(),
-                    |n| n.to_string_lossy().into_owned(),
-                );
-                self.apply_parsed(parsed, name);
-                if let Some(dir) = path.parent() {
-                    self.config.last_dir = Some(dir.to_path_buf());
-                    self.save_config();
-                }
-            }
-            Err(e) => {
-                let tr = self.tr();
-                let msg = (tr.open_failed)(&path.display().to_string(), &tr.import_error(&e));
-                self.status = Some(msg);
-            }
-        }
-    }
-
-    // -------------------------------------------------- importação online
-
-    fn open_chess_com_dialog(&mut self) {
-        if self.dialogs.chess_com.is_none() {
-            let first = self.config.profile.chess_com.first().map(String::as_str);
-            self.dialogs.chess_com = Some(ChessComDialog::new(first));
-        }
-    }
-
-    fn poll_import(&mut self) {
-        let Some(job) = &mut self.import_job else {
-            return;
-        };
-        let Some(result) = job.poll() else {
-            return;
-        };
-        let username = job.username.clone();
-        self.import_job = None;
-        let tr = self.tr();
-        match result {
-            Ok(fetched) if fetched.games.is_empty() => {
-                if let Some(d) = &mut self.dialogs.chess_com {
-                    d.error = Some(tr.import_no_games.to_owned());
-                }
-            }
-            Ok(fetched) => {
-                self.dialogs.chess_com = None;
-                let name = format!("Chess.com: {username}");
-                self.load_database(fetched.games, fetched.skipped, name, None);
-            }
-            Err(ic_import::ImportError::Cancelled) => {
-                self.status = Some(tr.import_cancelled.to_owned());
-            }
-            Err(e) => {
-                let msg = tr.import_error(&e);
-                match &mut self.dialogs.chess_com {
-                    Some(d) => d.error = Some(msg),
-                    None => self.status = Some(msg),
-                }
-            }
-        }
-    }
-
-    fn show_chess_com_dialog(&mut self, ctx: &egui::Context) {
-        let tr = self.tr();
-        let Some(d) = &mut self.dialogs.chess_com else {
-            return;
-        };
-        let status = self
-            .import_job
-            .as_ref()
-            .map_or(ImportStatus::Idle, |j| ImportStatus::Running(j.progress));
-        let action = online_import::window(ctx, tr, d, &self.config.profile.chess_com, status);
-        match action {
-            Some(ChessComAction::Start) if self.import_job.is_none() => {
-                d.error = None;
-                self.import_job = Some(ImportJob::chess_com(d.query(), ctx.clone()));
-            }
-            Some(ChessComAction::Cancel) => {
-                if let Some(job) = &self.import_job {
-                    job.cancel();
-                }
-            }
-            Some(ChessComAction::Close) => self.dialogs.chess_com = None,
-            Some(ChessComAction::AddAccount) => {
-                let user = d.username.clone();
-                if accounts::add_unique(&mut self.config.profile.chess_com, &user) {
-                    self.save_config();
-                }
-            }
-            Some(ChessComAction::Start) | None => {}
-        }
-    }
-
-    fn open_pgn_dialog(&mut self) {
-        let mut dlg = rfd::FileDialog::new()
-            .set_title(self.tr().tb_open_hint)
-            .add_filter("PGN", &["pgn", "PGN"]);
-        if let Some(dir) = &self.config.last_dir {
-            dlg = dlg.set_directory(dir);
-        }
-        if let Some(path) = dlg.pick_file() {
-            self.load_pgn_file(&path);
-        }
     }
 
     fn save_pgn_dialog(&mut self) {
@@ -686,6 +528,49 @@ impl ImproveChessApp {
         }
     }
 
+    fn file_menu(&mut self, ui: &mut egui::Ui) {
+        let tr = self.tr();
+        let ctx = ui.ctx().clone();
+        let item = |text: &'static str, shortcut: &KeyboardShortcut| {
+            egui::Button::new(text).shortcut_text(ctx.format_shortcut(shortcut))
+        };
+        if ui.add(item(tr.open_pgn, &SHORTCUT_OPEN)).clicked() {
+            self.open_pgn_dialog();
+        }
+        if ui
+            .add_enabled(self.store.is_some(), egui::Button::new(tr.import_pgn_to_db))
+            .clicked()
+        {
+            self.import_pgn_to_db_dialog();
+        }
+        if ui.button(tr.paste_pgn).clicked() {
+            self.dialogs.pgn = Some(TextDialog::default());
+        }
+        if ui.button(tr.import_fen).clicked() {
+            self.dialogs.fen = Some(TextDialog::default());
+        }
+        if ui.button(tr.import_chess_com).clicked() {
+            self.open_chess_com_dialog();
+        }
+        ui.separator();
+        if ui.add(item(tr.save_pgn, &SHORTCUT_SAVE)).clicked() {
+            self.save_pgn_dialog();
+        }
+        if ui.button(tr.copy_pgn).clicked() {
+            ui.ctx().copy_text(pgn::write_pgn(&self.game));
+            self.status = Some(tr.pgn_copied.to_owned());
+        }
+        if ui.button(tr.copy_fen).clicked() {
+            ui.ctx()
+                .copy_text(ic_core::fen::to_fen(self.game.position(self.current)));
+            self.status = Some(tr.fen_copied.to_owned());
+        }
+        ui.separator();
+        if ui.button(tr.quit).clicked() {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
     fn menu_bar(&mut self, ui: &mut egui::Ui) {
         let tr = self.tr();
         let ctx = ui.ctx().clone();
@@ -697,47 +582,37 @@ impl ImproveChessApp {
             }
         };
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button(tr.menu_file, |ui| {
-                if ui.add(item(tr.open_pgn, Some(&SHORTCUT_OPEN))).clicked() {
-                    self.open_pgn_dialog();
-                }
-                if ui.button(tr.paste_pgn).clicked() {
-                    self.dialogs.pgn = Some(TextDialog::default());
-                }
-                if ui.button(tr.import_fen).clicked() {
-                    self.dialogs.fen = Some(TextDialog::default());
-                }
-                if ui.button(tr.import_chess_com).clicked() {
-                    self.open_chess_com_dialog();
-                }
-                ui.separator();
-                if ui.add(item(tr.save_pgn, Some(&SHORTCUT_SAVE))).clicked() {
-                    self.save_pgn_dialog();
-                }
-                if ui.button(tr.copy_pgn).clicked() {
-                    ui.ctx().copy_text(pgn::write_pgn(&self.game));
-                    self.status = Some(tr.pgn_copied.to_owned());
-                }
-                if ui.button(tr.copy_fen).clicked() {
-                    ui.ctx()
-                        .copy_text(ic_core::fen::to_fen(self.game.position(self.current)));
-                    self.status = Some(tr.fen_copied.to_owned());
-                }
-                ui.separator();
-                if ui.button(tr.quit).clicked() {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-            });
+            ui.menu_button(tr.menu_file, |ui| self.file_menu(ui));
             ui.menu_button(tr.menu_game, |ui| {
                 if ui.add(item(tr.new_game, Some(&SHORTCUT_NEW))).clicked() {
                     self.new_game();
                 }
-                let has_db = !self.database.is_empty();
+                let has_store = self.store.is_some();
                 if ui
-                    .add_enabled(has_db, egui::Button::new(tr.game_list))
+                    .add_enabled(has_store, egui::Button::new(tr.open_my_database))
+                    .clicked()
+                {
+                    self.open_my_database();
+                }
+                if ui
+                    .add_enabled(!self.library.is_empty(), egui::Button::new(tr.game_list))
                     .clicked()
                 {
                     self.dialogs.game_list_open = true;
+                }
+                ui.separator();
+                if ui
+                    .add_enabled(has_store, egui::Button::new(tr.save_to_db))
+                    .clicked()
+                {
+                    self.save_current_to_db();
+                }
+                let file = self.library.file_games().is_some();
+                if ui
+                    .add_enabled(has_store && file, egui::Button::new(tr.add_all_to_db))
+                    .clicked()
+                {
+                    self.add_library_to_db();
                 }
             });
             ui.menu_button(tr.menu_board, |ui| {
@@ -795,6 +670,13 @@ impl ImproveChessApp {
         let open_hint = with_shortcut(tr.tb_open_hint, &SHORTCUT_OPEN);
         let save_hint = with_shortcut(tr.tb_save_hint, &SHORTCUT_SAVE);
         ui.horizontal(|ui| {
+            if ui
+                .add_enabled(self.store.is_some(), egui::Button::new(tr.tb_database))
+                .on_hover_text(tr.tb_database_hint)
+                .clicked()
+            {
+                self.open_my_database();
+            }
             if ui.button(tr.tb_open).on_hover_text(open_hint).clicked() {
                 self.open_pgn_dialog();
             }
@@ -827,18 +709,27 @@ impl ImproveChessApp {
             if ui.button("▶|").on_hover_text(tr.hint_last_move).clicked() {
                 self.go_to_end();
             }
-            if !self.database.is_empty() {
+            if !self.library.is_empty() {
                 ui.separator();
-                let i = self.game_index.unwrap_or(0);
+                let len = self.library.len();
+                let index = self.game_index;
                 if ui
-                    .add_enabled(i > 0, egui::Button::new(tr.prev_game))
+                    .add_enabled(
+                        index.is_some_and(|i| i > 0),
+                        egui::Button::new(tr.prev_game),
+                    )
                     .clicked()
                 {
                     self.step_game(-1);
                 }
-                ui.label(format!("{}/{}", i + 1, self.database.len()));
+                // Nenhuma partida da lista aberta: "–/437".
+                let position = index.map_or_else(|| "–".to_owned(), |i| (i + 1).to_string());
+                ui.label(format!("{position}/{len}"));
                 if ui
-                    .add_enabled(i + 1 < self.database.len(), egui::Button::new(tr.next_game))
+                    .add_enabled(
+                        index.is_none_or(|i| i + 1 < len),
+                        egui::Button::new(tr.next_game),
+                    )
                     .clicked()
                 {
                     self.step_game(1);
@@ -968,22 +859,24 @@ impl ImproveChessApp {
             self.save_config();
         }
 
-        if self.dialogs.game_list_open && !self.database.is_empty() {
+        if self.dialogs.game_list_open && (!self.library.is_empty() || self.library.is_store()) {
             let mut open = true;
-            if let Some(i) = game_list::window(
+            if let Some(pick) = game_list::window(
                 ctx,
                 tr,
                 &mut open,
                 game_list::Database {
-                    name: &self.database_name,
-                    games: &self.database,
-                    openings: &self.database_openings,
+                    name: &self.library.name,
+                    entries: &self.library.entries,
                     current: self.game_index,
                 },
                 &mut self.list,
                 &self.config.profile,
             ) {
-                self.select_game(i);
+                self.select_game(pick.index);
+                if pick.close {
+                    open = false;
+                }
             }
             self.dialogs.game_list_open = open;
         }
@@ -1028,6 +921,11 @@ impl ImproveChessApp {
 }
 
 impl eframe::App for ImproveChessApp {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // Edições na partida aberta, se ela é da base.
+        self.persist_current_game();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll_engine();
@@ -1092,6 +990,7 @@ impl eframe::App for ImproveChessApp {
         });
 
         self.show_dialogs(&ctx);
+        self.show_toast(&ctx);
         self.update_title(&ctx);
         #[cfg(debug_assertions)]
         if let Some(s) = &mut self.dev_screenshot {

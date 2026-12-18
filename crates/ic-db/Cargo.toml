@@ -1,0 +1,17 @@
+[package]
+name = "ic-db"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ic-core.workspace = true
+ic-import.workspace = true
+shakmaty.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

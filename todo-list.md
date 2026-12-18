@@ -105,12 +105,17 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [x] *Configurações → Minhas contas*: usuários do Chess.com/Lichess e nomes em PGN
 - [x] Partidas do usuário reconhecidas: coluna "Você", placar, filtro "Só minhas partidas"
   e tabuleiro do lado dele
-- [ ] Cache local das partidas baixadas
+- [x] Partidas baixadas gravadas na base local, sem duplicatas
+- [x] Importação incremental (só os meses novos desde a última)
 - [ ] Token do Lichess opcional (armazenado no cofre do SO, nunca em texto puro)
 
 ## Fase 4 — Banco de partidas e treino
-- [ ] Banco de partidas local (SQLite) com busca por jogador, abertura, resultado
-- [ ] Árvore de aberturas a partir das próprias partidas
+- [x] Banco de partidas local (SQLite) com busca por jogador, abertura, resultado
+- [x] Edições em partidas da base salvas automaticamente
+- [x] Duplo clique na lista abre a partida e fecha a lista; aviso ao importar
+- [ ] Excluir partidas da base (com confirmação)
+- [ ] Várias bases (abrir/criar outro `.db`)
+- [ ] Árvore de aberturas a partir das próprias partidas (tabela `positions` já pronta)
 - [ ] Busca por posição
 - [ ] Treino: "encontre o melhor lance" a partir dos próprios erros
 - [ ] Repetição espaçada de posições críticas

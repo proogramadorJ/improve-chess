@@ -20,7 +20,12 @@ and **Spanish** — choose it in *Settings → Language*.
 - Click a move in an engine line to add that line to the game as a variation
 - Evaluation bar next to the board (show/hide in *Board → Show evaluation bar*)
 - Import games from Chess.com (public API): pick a period and time controls,
-  with progress and cancel (*File → Import from Chess.com…*)
+  with progress and cancel (*File → Import from Chess.com…*); later imports
+  fetch only the new months
+- Your own game database (SQLite, `games.db` in the OS data directory):
+  Chess.com imports and *File → Import PGN into my database…* are stored there,
+  duplicates are skipped, and edits to stored games are saved automatically.
+  Opening a PGN file just shows it; *Game → Save to my database* keeps one game
 - *Settings → My accounts*: your Chess.com/Lichess usernames and the names you
   use in PGN files. Your games are recognized in any game list (win/draw/loss
   column, score, "Only my games") and shown from your side of the board
@@ -68,7 +73,8 @@ cargo run --release -- assets/samples/evergreen.pgn
 ```
 crates/
   ic-core/    game model (move tree, headers, NAGs, FEN)
-  ic-import/  PGN read/write, FEN and online sources (planned)
+  ic-import/  PGN read/write, FEN and online sources (Chess.com)
+  ic-db/      game database (SQLite)
   ic-engine/  UCI protocol and Stockfish integration
   app/        GUI (egui/eframe), `improve-chess` binary
 assets/

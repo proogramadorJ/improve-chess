@@ -27,7 +27,8 @@ IC_SCREENSHOT=/tmp/shot.ppm cargo run -- arquivo.pgn   # grava a janela e fecha 
 IC_DEV_OPEN=engine cargo run                # abre direto a janela "Configurar engine" (só debug)
 IC_DEV_OPEN=promotion cargo run             # abre o seletor de promoção (só debug)
 IC_DEV_OPEN=analysis IC_DEV_PLY=31 cargo run -- arquivo.pgn  # vai ao lance 31 e inicia a análise (só debug)
-IC_DEV_OPEN=accounts cargo run              # abre "Minhas contas" (também: chess_com, game_list; só debug)
+IC_DEV_OPEN=accounts cargo run              # abre "Minhas contas" (também: chess_com, game_list, database; só debug)
+IC_DB=/tmp/teste.db cargo run               # usa outra base de partidas (testes)
 IC_DEV_OPEN=chess_com IC_DEV_USER=hikaru IC_SCREENSHOT_WAIT=20 IC_SCREENSHOT=/tmp/s.ppm cargo run  # importa o último mês e captura
 cargo test -p ic-import -- --ignored        # teste contra a API real do Chess.com (rede)
 ```
@@ -42,6 +43,7 @@ Workspace Cargo em `crates/`, com dependências em uma só direção:
 
 ```
 improve-chess (app, GUI egui/eframe)
+  ├── ic-db      (base SQLite)  ──> ic-import
   ├── ic-import  (PGN/FEN, fontes online)  ──┐
   ├── ic-engine  (UCI, Stockfish)          ──┼──> ic-core (modelo de domínio)
   └── ic-core                              ──┘        └── shakmaty (regras)
@@ -77,12 +79,24 @@ improve-chess (app, GUI egui/eframe)
   chegou — o Stockfish trava com `go` durante `go infinite` e responde
   `readyok` *antes* do `bestmove`, então `isready` não indica fim de busca), `discovery` (procura o Stockfish por SO), `probe` (identifica
   nome/versão/autor via handshake UCI; bloqueante, chamar fora da thread da GUI).
+- **`ic-db`** — `GameStore` (SQLite via `rusqlite` com `bundled`, sem
+  dependência do sistema). Cada partida é guardada como PGN + colunas
+  indexadas (jogadores, data, ECO/abertura do `opening_book`); `external_id`
+  único evita duplicatas (`Link` do Chess.com, `Site` do Lichess ou hash do
+  PGN). `positions` guarda a chave Zobrist dos primeiros `INDEXED_PLIES`
+  meios-lances da linha principal (base da árvore de aberturas,
+  `position_stats`); `import_marks` guarda o último mês importado por
+  usuário (importação incremental). Migrações por `PRAGMA user_version` em
+  `schema.rs`: **nunca altere uma migração publicada**, acrescente outra.
 - **`improve-chess`** (`crates/app`) — `app.rs` tem o estado e o layout;
   `ui/` tem os componentes (`board`, `eval_bar`, `notation`, `engine_panel`,
   `dialogs`, `game_list`, `online_import`, `accounts`), que **não alteram o estado diretamente**: devolvem uma ação
   (`NotationAction`, `EngineAction`, `Option<Move>`) que o `app.rs` aplica.
   `config.rs` persiste a configuração em TOML no diretório do SO (`directories`),
-  inclusive o perfil do jogador. `online.rs` roda a importação online em uma
+  inclusive o perfil do jogador. `library.rs` é a coleção exibida na lista (arquivo aberto em memória ou a
+  base, carregando cada partida sob demanda); `app/collection.rs` abre,
+  importa e grava (partidas da base são salvas ao trocar de partida e ao
+  fechar). `online.rs` roda a importação online em uma
   thread (canal + `AtomicBool` de cancelamento); a GUI nunca bloqueia na rede.
   `i18n/` tem os textos da interface nos três idiomas (ver abaixo).
 
