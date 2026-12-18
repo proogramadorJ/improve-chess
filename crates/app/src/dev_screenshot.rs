@@ -7,7 +7,7 @@
 use std::{io::Write as _, path::PathBuf};
 
 /// Frames a aguardar antes de capturar (layout e fontes estabilizados).
-const WARMUP_FRAMES: u32 = 10;
+const WARMUP_FRAMES: u32 = 30;
 
 #[derive(Debug)]
 pub struct DevScreenshot {

@@ -4,14 +4,17 @@
 //! - [`process`]: processo da engine, com uma thread leitora e um canal de eventos.
 //! - [`analyzer`]: análise contínua ("kibitzer") que troca de posição com segurança.
 //! - [`discovery`]: localização do executável do Stockfish em cada sistema.
+//! - [`probe`]: identificação da engine (nome, versão, autor).
 
 pub mod analyzer;
 pub mod discovery;
 pub mod error;
+pub mod probe;
 pub mod process;
 pub mod uci;
 
 pub use analyzer::{AnalysisLine, AnalysisSettings, Analyzer};
 pub use error::EngineError;
+pub use probe::EngineId;
 pub use process::{EngineEvent, EngineProcess};
 pub use uci::{Score, UciInfo, UciMessage};

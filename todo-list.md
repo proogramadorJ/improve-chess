@@ -69,6 +69,7 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [x] Detecção automática do Stockfish (PATH, diretórios comuns, pasta `engines/`)
 - [x] Análise contínua que troca de posição sem misturar resultados antigos
 - [x] MultiPV ajustável (1–10), Threads e Hash configuráveis
+- [x] Janela de configuração mostra nome, versão e autor da engine (identificada em segundo plano)
 - [x] Painel "Kibitzer": avaliação, profundidade, nós/s, linhas em SAN numeradas
 - [x] Seta do melhor lance no tabuleiro
 - [x] Teste de integração com engine UCI simulada (roda nas 3 plataformas)

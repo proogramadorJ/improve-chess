@@ -98,6 +98,11 @@ impl ImproveChessApp {
         if let Some(path) = initial_file {
             app.load_pgn_file(&path);
         }
+        // Desenvolvimento: `IC_DEV_OPEN=engine` abre a janela de configuração da engine.
+        #[cfg(debug_assertions)]
+        if std::env::var("IC_DEV_OPEN").as_deref() == Ok("engine") {
+            app.dialogs.engine = Some(EngineDialog::from_config(&app.config));
+        }
         app
     }
 

@@ -7,7 +7,6 @@
 
 use std::{
     io::{BufRead, Write},
-    path::PathBuf,
     process::Command,
     time::{Duration, Instant},
 };
@@ -63,16 +62,7 @@ fn mock_engine_entry() {
 /// Executável que roda este mesmo binário de teste como engine.
 fn spawn_mock() -> EngineProcess {
     // A saída extra do libtest ("running 1 test"...) é ignorada pelo parser UCI.
-    let exe: PathBuf = std::env::current_exe().unwrap();
-    let mut cmd = Command::new(exe);
-    cmd.args([
-        "--exact",
-        "mock_engine_entry",
-        "--nocapture",
-        "--test-threads=1",
-    ])
-    .env(MOCK_ENV, "1");
-    EngineProcess::spawn_command(cmd, None).expect("falha ao iniciar engine simulada")
+    EngineProcess::spawn_command(mock_command(), None).expect("falha ao iniciar engine simulada")
 }
 
 fn poll_until(analyzer: &mut Analyzer, mut done: impl FnMut(&Analyzer) -> bool) {
@@ -82,6 +72,31 @@ fn poll_until(analyzer: &mut Analyzer, mut done: impl FnMut(&Analyzer) -> bool) 
         analyzer.poll().unwrap();
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+fn mock_command() -> Command {
+    let mut cmd = Command::new(std::env::current_exe().unwrap());
+    cmd.args([
+        "--exact",
+        "mock_engine_entry",
+        "--nocapture",
+        "--test-threads=1",
+    ])
+    .env(MOCK_ENV, "1");
+    cmd
+}
+
+#[test]
+fn probe_reads_name_and_version() {
+    let id = ic_engine::probe::probe_command(mock_command()).unwrap();
+    assert_eq!(id.name_and_version(), ("MockFish", Some("1.0")));
+    assert_eq!(id.author, "Testes");
+}
+
+#[test]
+fn probe_reports_missing_executable() {
+    let err = ic_engine::probe::probe("/caminho/que/nao/existe/stockfish").unwrap_err();
+    assert!(matches!(err, ic_engine::EngineError::Spawn { .. }));
 }
 
 #[test]

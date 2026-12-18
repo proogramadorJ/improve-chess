@@ -23,6 +23,7 @@ cargo clippy --workspace --all-targets      # lints (pedantic), deve ficar sem w
 cargo fmt --all                             # formatação
 RUST_LOG=uci=trace cargo run                # mostra o tráfego UCI com a engine
 IC_SCREENSHOT=/tmp/shot.ppm cargo run -- arquivo.pgn   # grava a janela e fecha (só debug)
+IC_DEV_OPEN=engine cargo run                # abre direto a janela "Configurar engine" (só debug)
 ```
 
 Antes de considerar uma tarefa pronta: `cargo fmt --all`, `cargo clippy
@@ -52,7 +53,8 @@ improve-chess (app, GUI egui/eframe)
   (processo + thread leitora + `mpsc`; um `Notifier` acorda a GUI),
   `analyzer::Analyzer` (máquina de estados Idle/Searching/Stopping: ao trocar
   de posição envia `stop`, descarta `info` antigos e só recomeça após o
-  `bestmove`), `discovery` (procura o Stockfish por SO).
+  `bestmove`), `discovery` (procura o Stockfish por SO), `probe` (identifica
+  nome/versão/autor via handshake UCI; bloqueante, chamar fora da thread da GUI).
 - **`improve-chess`** (`crates/app`) — `app.rs` tem o estado e o layout;
   `ui/` tem os componentes (`board`, `notation`, `engine_panel`, `dialogs`,
   `game_list`), que **não alteram o estado diretamente**: devolvem uma ação

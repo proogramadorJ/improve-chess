@@ -1,6 +1,8 @@
 //! Janelas auxiliares: importar FEN, colar PGN, comentário e configuração da engine.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::mpsc};
+
+use ic_engine::EngineId;
 
 use crate::config::AppConfig;
 
@@ -83,13 +85,26 @@ pub fn text_window(
     outcome
 }
 
+/// Resultado da identificação da engine (feita em segundo plano).
+#[derive(Debug)]
+pub enum ProbeState {
+    /// Nenhum executável para identificar.
+    NoEngine,
+    Running(mpsc::Receiver<Result<EngineId, String>>),
+    Done(EngineId),
+    Failed(String),
+}
+
 /// Configuração da engine sendo editada.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct EngineDialog {
     pub path: String,
     pub threads: u32,
     pub hash_mb: u32,
     pub detected: Option<PathBuf>,
+    /// Executável identificado (ou em identificação) em `probe`.
+    probed: Option<PathBuf>,
+    probe: ProbeState,
 }
 
 impl EngineDialog {
@@ -103,6 +118,50 @@ impl EngineDialog {
             threads: cfg.engine_threads,
             hash_mb: cfg.engine_hash_mb,
             detected: ic_engine::discovery::find_stockfish(),
+            probed: None,
+            probe: ProbeState::NoEngine,
+        }
+    }
+
+    /// Executável que será usado: o informado pelo usuário ou o detectado.
+    fn effective_path(&self) -> Option<PathBuf> {
+        let typed = self.path.trim();
+        if typed.is_empty() {
+            self.detected.clone()
+        } else {
+            Some(PathBuf::from(typed))
+        }
+    }
+
+    /// Inicia a identificação se o executável mudou e recolhe o resultado.
+    fn update_probe(&mut self, ctx: &egui::Context) {
+        let target = self.effective_path();
+        if target != self.probed {
+            self.probed.clone_from(&target);
+            self.probe = match target {
+                None => ProbeState::NoEngine,
+                Some(path) => {
+                    let (tx, rx) = mpsc::channel();
+                    let ctx = ctx.clone();
+                    std::thread::spawn(move || {
+                        let result = ic_engine::probe::probe(&path).map_err(|e| e.to_string());
+                        // Se a janela já foi fechada o receptor não existe mais: tudo bem.
+                        let _ = tx.send(result);
+                        ctx.request_repaint();
+                    });
+                    ProbeState::Running(rx)
+                }
+            };
+        }
+        if let ProbeState::Running(rx) = &self.probe {
+            match rx.try_recv() {
+                Ok(Ok(id)) => self.probe = ProbeState::Done(id),
+                Ok(Err(e)) => self.probe = ProbeState::Failed(e),
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.probe = ProbeState::Failed("a identificação foi interrompida".into());
+                }
+            }
         }
     }
 }
@@ -111,6 +170,44 @@ pub enum EngineDialogOutcome {
     Open,
     Saved,
     Cancelled,
+}
+
+fn engine_id_rows(ui: &mut egui::Ui, probe: &ProbeState) {
+    ui.label("Engine:");
+    match probe {
+        ProbeState::NoEngine => {
+            ui.weak("—");
+        }
+        ProbeState::Running(_) => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.weak("Identificando…");
+            });
+        }
+        ProbeState::Done(id) => {
+            let (name, _) = id.name_and_version();
+            ui.label(egui::RichText::new(name).strong());
+        }
+        ProbeState::Failed(e) => {
+            ui.colored_label(ui.visuals().error_fg_color, e);
+        }
+    }
+    ui.end_row();
+
+    if let ProbeState::Done(id) = probe {
+        ui.label("Versão:");
+        match id.name_and_version().1 {
+            Some(v) => ui.label(egui::RichText::new(v).strong()),
+            None => ui.weak("não informada"),
+        };
+        ui.end_row();
+
+        if !id.author.is_empty() {
+            ui.label("Autor:");
+            ui.label(&id.author);
+            ui.end_row();
+        }
+    }
 }
 
 pub fn engine_window(ctx: &egui::Context, dialog: &mut EngineDialog) -> EngineDialogOutcome {
@@ -123,17 +220,19 @@ pub fn engine_window(ctx: &egui::Context, dialog: &mut EngineDialog) -> EngineDi
         .collapsible(false)
         .default_width(480.0)
         .show(ctx, |ui| {
+            let mut path_focused = false;
             egui::Grid::new("engine_cfg")
                 .num_columns(2)
                 .spacing([8.0, 8.0])
                 .show(ui, |ui| {
                     ui.label("Executável:");
                     ui.horizontal(|ui| {
-                        ui.add(
+                        let resp = ui.add(
                             egui::TextEdit::singleline(&mut dialog.path)
                                 .hint_text("vazio = detectar automaticamente")
                                 .desired_width(280.0),
                         );
+                        path_focused = resp.has_focus();
                         if ui.button("Procurar…").clicked()
                             && let Some(p) = rfd::FileDialog::new()
                                 .set_title("Executável do Stockfish")
@@ -151,6 +250,8 @@ pub fn engine_window(ctx: &egui::Context, dialog: &mut EngineDialog) -> EngineDi
                     };
                     ui.end_row();
 
+                    engine_id_rows(ui, &dialog.probe);
+
                     ui.label("Threads:");
                     ui.add(egui::Slider::new(&mut dialog.threads, 1..=max_threads));
                     ui.end_row();
@@ -159,6 +260,10 @@ pub fn engine_window(ctx: &egui::Context, dialog: &mut EngineDialog) -> EngineDi
                     ui.add(egui::Slider::new(&mut dialog.hash_mb, 16..=4096).logarithmic(true));
                     ui.end_row();
                 });
+            // Não identifica a cada tecla digitada: só quando o campo perde o foco.
+            if !path_focused {
+                dialog.update_probe(ui.ctx());
+            }
             ui.hyperlink_to("Baixar o Stockfish", "https://stockfishchess.org/download/");
             ui.separator();
             ui.horizontal(|ui| {
