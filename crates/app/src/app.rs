@@ -410,6 +410,21 @@ impl ImproveChessApp {
             EngineAction::OpenSettings => {
                 self.dialogs.engine = Some(EngineDialog::from_config(&self.config));
             }
+            EngineAction::InsertLine(moves) => self.insert_engine_line(&moves),
+        }
+    }
+
+    /// Insere os lances de uma linha da engine a partir do lance atual e vai até
+    /// o último. Lances que já existem são reaproveitados; os novos viram variante.
+    fn insert_engine_line(&mut self, moves: &[UciMove]) {
+        // A linha só vale para a posição em que foi calculada.
+        let analyzed = self.analyzer.as_ref().and_then(Analyzer::position);
+        if analyzed != Some(self.game.position(self.current)) {
+            return;
+        }
+        match self.game.add_uci_line(self.current, moves) {
+            Ok(node) => self.go_to(node),
+            Err(e) => self.status = Some(self.tr().core_error(&e)),
         }
     }
 

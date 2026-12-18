@@ -4,41 +4,49 @@ use std::fmt::Write as _;
 
 use egui::RichText;
 use ic_engine::{AnalysisLine, Analyzer};
+use shakmaty::{Chess, Position, uci::UciMove};
 
 use crate::i18n::Strings;
-use shakmaty::{Chess, Position};
 
 /// Ação solicitada no painel da engine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EngineAction {
     ToggleAnalysis,
     MoreLines,
     FewerLines,
     OpenSettings,
+    /// Inserir na partida os lances de uma linha, a partir da posição analisada.
+    /// Guarda os lances exibidos, para não depender de a linha mudar depois.
+    InsertLine(Vec<UciMove>),
 }
 
-/// Formata uma PV em SAN com numeração (`16...Dh5 17.Cf6+ gxf6`).
-pub fn format_pv(position: &Chess, sans: &[String]) -> String {
-    let mut out = String::new();
+/// Lances de uma PV em SAN com numeração (`16...Dh5`, `17.Cf6+`, `gxf6`).
+pub fn pv_tokens(position: &Chess, sans: &[String]) -> Vec<String> {
+    let mut out = Vec::with_capacity(sans.len());
     let mut number = position.fullmoves().get();
     let mut white = position.turn().is_white();
     for (i, san) in sans.iter().enumerate() {
-        if !out.is_empty() {
-            out.push(' ');
-        }
+        let mut tok = String::new();
         if white {
-            let _ = write!(out, "{number}.{san}");
+            let _ = write!(tok, "{number}.{san}");
         } else if i == 0 {
-            let _ = write!(out, "{number}...{san}");
+            let _ = write!(tok, "{number}...{san}");
         } else {
-            out.push_str(san);
+            tok.push_str(san);
         }
+        out.push(tok);
         if !white {
             number += 1;
         }
         white = !white;
     }
     out
+}
+
+/// PV formatada em uma única linha (`16...Dh5 17.Cf6+ gxf6`).
+#[cfg(test)]
+pub fn format_pv(position: &Chess, sans: &[String]) -> String {
+    pv_tokens(position, sans).join(" ")
 }
 
 fn format_nps(nps: u64) -> String {
@@ -127,7 +135,9 @@ pub fn show(
         .show(ui, |ui| {
             if let Some(pos) = analyzer.position() {
                 for line in lines {
-                    line_ui(ui, pos, line);
+                    if let Some(moves) = line_ui(ui, tr, pos, line) {
+                        action = Some(EngineAction::InsertLine(moves));
+                    }
                 }
             }
             if lines.is_empty() && searching {
@@ -137,17 +147,37 @@ pub fn show(
     action
 }
 
-fn line_ui(ui: &mut egui::Ui, pos: &Chess, line: &AnalysisLine) {
+/// Uma linha da engine. Clicar em um lance devolve a linha até ele (inclusive).
+fn line_ui(
+    ui: &mut egui::Ui,
+    tr: &Strings,
+    pos: &Chess,
+    line: &AnalysisLine,
+) -> Option<Vec<UciMove>> {
+    let mut clicked = None;
     ui.horizontal_wrapped(|ui| {
+        // Lances clicáveis, mas com o espaçamento de um texto corrido.
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.spacing_mut().button_padding = egui::vec2(2.0, 0.0);
         ui.label(
             RichText::new(format!("{:>6}", line.score.to_string()))
                 .monospace()
                 .strong(),
         );
-        ui.label(RichText::new(format!("d{}", line.depth)).weak());
-        ui.label(format_pv(pos, &line.pv_san));
+        ui.label(RichText::new(format!("  d{}  ", line.depth)).weak());
+        // `pv_san` pode ser mais curta que `pv` se algum lance for inválido.
+        for (i, tok) in pv_tokens(pos, &line.pv_san).into_iter().enumerate() {
+            let resp = ui
+                .selectable_label(false, tok)
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(tr.insert_line_hint);
+            if resp.clicked() {
+                clicked = Some(line.pv[..=i].to_vec());
+            }
+        }
     });
     ui.add_space(2.0);
+    clicked
 }
 
 #[cfg(test)]

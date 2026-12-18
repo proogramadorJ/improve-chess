@@ -75,7 +75,8 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [x] Seta do melhor lance no tabuleiro
 - [x] Teste de integração com engine UCI simulada (roda nas 3 plataformas)
 - [ ] Enviar `position startpos moves ...` (preserva histórico para regra de repetição)
-- [ ] Clicar em uma linha da engine para inserir a variante na partida
+- [x] Clicar em um lance de uma linha da engine insere a variante até ele na partida
+- [x] Corrigido: mudar o nº de linhas e ligar/desligar a engine travava o Stockfish
 - [x] Barra de avaliação vertical ao lado do tabuleiro (exibir/ocultar em *Board*, segue o giro do tabuleiro)
 - [ ] Mostrar a avaliação de mate/vantagem com cores
 - [ ] Gerenciar várias engines UCI (adicionar/remover, opções UCI genéricas)

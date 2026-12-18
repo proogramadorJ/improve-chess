@@ -239,6 +239,24 @@ impl Game {
         self.add_move(parent, mv)
     }
 
+    /// Joga uma sequência de lances UCI (ex.: a linha de uma engine) a partir de
+    /// `parent` e devolve o último nó. Lances já existentes são reaproveitados;
+    /// os novos viram variante (ou continuação, se não houver lance seguinte).
+    ///
+    /// Para no primeiro lance ilegal, com erro; os anteriores ficam inseridos.
+    pub fn add_uci_line(&mut self, parent: NodeId, moves: &[UciMove]) -> Result<NodeId, CoreError> {
+        let mut node = parent;
+        for uci in moves {
+            let pos = self.position(node);
+            let mv = uci.to_move(pos).map_err(|_| CoreError::IllegalMove {
+                mv: uci.to_string(),
+                fen: fen::to_fen(pos),
+            })?;
+            node = self.add_move(node, mv)?;
+        }
+        Ok(node)
+    }
+
     /// Linha principal a partir da raiz (sem incluir a raiz).
     pub fn mainline(&self) -> Vec<NodeId> {
         self.line_from(NodeId::ROOT)
@@ -399,6 +417,39 @@ mod tests {
         assert_eq!(g.mainline().len(), 1);
         assert_eq!(g.len(), 2);
         assert_eq!(g.delete_from(NodeId::ROOT), None);
+    }
+
+    fn uci(moves: &[&str]) -> Vec<UciMove> {
+        moves.iter().map(|m| m.parse().unwrap()).collect()
+    }
+
+    #[test]
+    fn uci_line_becomes_variation_and_reuses_existing_moves() {
+        let mut g = Game::new();
+        let end = play(&mut g, NodeId::ROOT, &["e4", "e5", "Nf3"]);
+        let e4 = g.mainline()[0];
+
+        // A linha começa igual à partida (1...e5) e depois diverge (2.Bc4).
+        let last = g.add_uci_line(e4, &uci(&["e7e5", "f1c4", "g8f6"])).unwrap();
+        assert_eq!(g.node(last).san(), "Nf6");
+        let e5 = g.mainline()[1];
+        assert_eq!(g.node(e5).children().len(), 2, "Bc4 vira variante de Nf3");
+        assert_eq!(g.mainline().last(), Some(&end), "linha principal intacta");
+        assert!(!g.is_mainline(last));
+
+        // Sem continuação, a linha vira a própria continuação principal.
+        let tail = g.add_uci_line(end, &uci(&["b8c6", "f1b5"])).unwrap();
+        assert!(g.is_mainline(tail));
+    }
+
+    #[test]
+    fn uci_line_stops_at_illegal_move() {
+        let mut g = Game::new();
+        let err = g
+            .add_uci_line(NodeId::ROOT, &uci(&["e2e4", "e2e4"]))
+            .unwrap_err();
+        assert!(matches!(err, CoreError::IllegalMove { .. }));
+        assert_eq!(g.mainline().len(), 1, "o lance válido fica inserido");
     }
 
     #[test]

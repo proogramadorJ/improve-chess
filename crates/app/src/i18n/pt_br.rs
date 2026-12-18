@@ -103,6 +103,7 @@ pub const STRINGS: Strings = Strings {
     },
     depth: |d, sel| format!("Prof. {d}/{sel}"),
     click_analyze: "Clique em “Analisar” para iniciar o Stockfish.",
+    insert_line_hint: "Clique para inserir na partida a linha até este lance",
     eval_bar_hint: |score, depth| format!("Avaliação: {score} (profundidade {depth})"),
     eval_bar_no_analysis: "Sem análise. Inicie a engine para ver a avaliação.",
 

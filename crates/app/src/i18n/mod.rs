@@ -145,6 +145,7 @@ pub struct Strings {
     pub line_count: fn(u32) -> String,
     pub depth: fn(u32, u32) -> String,
     pub click_analyze: &'static str,
+    pub insert_line_hint: &'static str,
     pub eval_bar_hint: fn(&str, u32) -> String,
     pub eval_bar_no_analysis: &'static str,
 
