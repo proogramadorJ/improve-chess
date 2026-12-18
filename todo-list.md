@@ -9,7 +9,7 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [x] Lints de workspace (clippy pedantic, `unsafe_code = "forbid"`)
 - [x] `rustfmt.toml`, `.editorconfig`, `.gitignore`, `.gitattributes`
 - [x] CI no GitHub Actions (fmt, clippy, testes, build release) em Linux, Windows e macOS
-- [x] `CLAUDE.md` e `README.md`
+- [x] `CLAUDE.md` e `README.md` (README em inglês)
 - [x] Captura de tela para desenvolvimento (`IC_SCREENSHOT`, só em debug)
 - [ ] Definir a licença do projeto (arquivo `LICENSE` + campo `license` no Cargo.toml)
 - [ ] Ícone do aplicativo (janela + executável no Windows + bundle no macOS)
@@ -51,7 +51,7 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [x] Navegação: ←/→, Home/End, botões; atalhos Ctrl+O, Ctrl+S, Ctrl+N
 - [x] Lista de partidas do PGN carregado com filtro; partida anterior/próxima
 - [x] Título da janela com os jogadores
-- [ ] Diálogo de promoção (hoje promove sempre para dama)
+- [x] Seletor de promoção no tabuleiro (dama, cavalo, torre, bispo; Esc cancela)
 - [ ] Peças em SVG (conjunto com licença livre) em vez de glifos Unicode
 - [ ] Temas de tabuleiro e peças selecionáveis
 - [ ] Tema escuro

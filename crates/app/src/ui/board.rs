@@ -1,4 +1,5 @@
-//! Widget do tabuleiro: desenho, seleção e lances por clique ou arraste.
+//! Widget do tabuleiro: desenho, seleção, lances por clique ou arraste e
+//! escolha da peça de promoção.
 
 use egui::{Align2, FontFamily, FontId, Pos2, Rect, Sense, Shape, Stroke, Vec2, pos2, vec2};
 use shakmaty::{
@@ -13,6 +14,8 @@ pub struct BoardState {
     pub flipped: bool,
     selected: Option<Square>,
     dragging: Option<Square>,
+    /// Promoção aguardando a escolha da peça: `(origem, destino)`.
+    promotion: Option<(Square, Square)>,
 }
 
 impl BoardState {
@@ -23,9 +26,16 @@ impl BoardState {
         }
     }
 
+    /// Desenvolvimento: abre o seletor de promoção para `from → to`.
+    #[cfg(debug_assertions)]
+    pub fn dev_open_promotion(&mut self, from: Square, to: Square) {
+        self.promotion = Some((from, to));
+    }
+
     pub fn clear_selection(&mut self) {
         self.selected = None;
         self.dragging = None;
+        self.promotion = None;
     }
 }
 
@@ -92,27 +102,7 @@ pub fn show(
     };
     let painter = ui.painter_at(outer);
 
-    // Moldura e coordenadas.
-    painter.rect_filled(outer, 4.0, theme::board::FRAME);
-    let coord_font = FontId::proportional(margin * 0.6);
-    for i in 0..8u32 {
-        let file_sq = geo.square_rect(Square::from_coords(File::new(i), Rank::First));
-        let rank_sq = geo.square_rect(Square::from_coords(File::A, Rank::new(i)));
-        painter.text(
-            pos2(file_sq.center().x, board.max.y + margin * 0.5),
-            Align2::CENTER_CENTER,
-            File::new(i).char().to_ascii_uppercase(),
-            coord_font.clone(),
-            theme::board::COORD,
-        );
-        painter.text(
-            pos2(board.min.x - margin * 0.5, rank_sq.center().y),
-            Align2::CENTER_CENTER,
-            Rank::new(i).char(),
-            coord_font.clone(),
-            theme::board::COORD,
-        );
-    }
+    draw_frame(&painter, &geo, outer, margin);
 
     // Casas e destaques.
     let last = last_move.and_then(|m| match m {
@@ -190,7 +180,116 @@ pub fn show(
         draw_piece(&top, piece, p, geo.square);
     }
 
+    if let Some((from, to)) = state.promotion {
+        return promotion_picker(ui, state, pos, &legal, &geo, &response, from, to);
+    }
+
     handle_input(state, pos, &legal, &geo, &response)
+}
+
+/// Moldura de madeira com as coordenadas (A–H, 1–8).
+fn draw_frame(painter: &egui::Painter, geo: &Geometry, outer: Rect, margin: f32) {
+    let board = geo.board;
+    painter.rect_filled(outer, 4.0, theme::board::FRAME);
+    let coord_font = FontId::proportional(margin * 0.6);
+    for i in 0..8u32 {
+        let file_sq = geo.square_rect(Square::from_coords(File::new(i), Rank::First));
+        let rank_sq = geo.square_rect(Square::from_coords(File::A, Rank::new(i)));
+        painter.text(
+            pos2(file_sq.center().x, board.max.y + margin * 0.5),
+            Align2::CENTER_CENTER,
+            File::new(i).char().to_ascii_uppercase(),
+            coord_font.clone(),
+            theme::board::COORD,
+        );
+        painter.text(
+            pos2(board.min.x - margin * 0.5, rank_sq.center().y),
+            Align2::CENTER_CENTER,
+            Rank::new(i).char(),
+            coord_font.clone(),
+            theme::board::COORD,
+        );
+    }
+}
+
+/// Peças oferecidas na promoção, na ordem exibida (da casa de promoção para o centro).
+const PROMOTION_ROLES: [Role; 4] = [Role::Queen, Role::Knight, Role::Rook, Role::Bishop];
+
+/// Casas ocupadas pelo seletor: a casa de promoção e as três seguintes na mesma
+/// coluna, em direção ao centro do tabuleiro (vale também com o tabuleiro girado).
+fn promotion_squares(to: Square) -> [(Role, Square); 4] {
+    let file = to.file();
+    let rank_at = |i: u32| {
+        if to.rank() == Rank::Eighth {
+            Rank::new(7 - i)
+        } else {
+            Rank::new(i)
+        }
+    };
+    let mut out = [(Role::Queen, to); 4];
+    for (i, (slot, role)) in (0u32..).zip(out.iter_mut().zip(PROMOTION_ROLES)) {
+        *slot = (role, Square::from_coords(file, rank_at(i)));
+    }
+    out
+}
+
+/// Desenha o seletor de promoção e trata a escolha. Clique fora ou `Esc` cancela.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "contexto de desenho do tabuleiro"
+)]
+fn promotion_picker(
+    ui: &egui::Ui,
+    state: &mut BoardState,
+    pos: &Chess,
+    legal: &shakmaty::MoveList,
+    geo: &Geometry,
+    response: &egui::Response,
+    from: Square,
+    to: Square,
+) -> Option<Move> {
+    // Mesma camada do tabuleiro, desenhado por último: fica acima das peças,
+    // mas abaixo de janelas abertas.
+    let painter = ui.painter_at(geo.board);
+    painter.rect_filled(geo.board, 0.0, theme::board::PROMOTION_DIM);
+
+    let hovered = ui.ctx().pointer_hover_pos().and_then(|p| geo.square_at(p));
+    let choices = promotion_squares(to);
+    for (role, sq) in choices {
+        let rect = geo.square_rect(sq);
+        let bg = if hovered == Some(sq) {
+            theme::board::PROMOTION_HOVER
+        } else {
+            theme::board::PROMOTION_BG
+        };
+        painter.rect_filled(rect, 0.0, theme::board::PROMOTION_SQUARE);
+        painter.circle_filled(rect.center(), geo.square * 0.46, bg);
+        let piece = Piece {
+            color: pos.turn(),
+            role,
+        };
+        draw_piece(&painter, piece, rect.center(), geo.square);
+    }
+    if hovered.is_some_and(|h| choices.iter().any(|(_, sq)| *sq == h)) {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+
+    if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+        state.promotion = None;
+        return None;
+    }
+    if !response.clicked() {
+        return None;
+    }
+    state.promotion = None;
+    let clicked = response
+        .interact_pointer_pos()
+        .and_then(|p| geo.square_at(p))?;
+    let (role, _) = choices.into_iter().find(|(_, sq)| *sq == clicked)?;
+    legal
+        .iter()
+        .find(|m| m.from() == Some(from) && m.to() == to && m.promotion() == Some(role))
+        .copied()
 }
 
 fn handle_input(
@@ -222,11 +321,8 @@ fn handle_input(
         let target = response
             .interact_pointer_pos()
             .and_then(|p| geo.square_at(p));
-        if let Some(to) = target
-            && let Some(m) = find_move(legal, from, to)
-        {
-            state.selected = None;
-            return Some(m);
+        if let Some(to) = target {
+            return apply_target(state, find_move(legal, from, to));
         }
         return None;
     }
@@ -237,10 +333,9 @@ fn handle_input(
             .and_then(|p| geo.square_at(p))
     {
         if let Some(from) = state.selected
-            && let Some(m) = find_move(legal, from, sq)
+            && let Some(target) = find_move(legal, from, sq)
         {
-            state.selected = None;
-            return Some(m);
+            return apply_target(state, Some(target));
         }
         state.selected = if own_piece(sq) && state.selected != Some(sq) {
             Some(sq)
@@ -249,6 +344,32 @@ fn handle_input(
         };
     }
     None
+}
+
+/// Executa o lance ou abre o seletor de promoção.
+fn apply_target(state: &mut BoardState, target: Option<MoveTarget>) -> Option<Move> {
+    match target? {
+        MoveTarget::Move(m) => {
+            state.selected = None;
+            Some(m)
+        }
+        MoveTarget::Promotion { from, to } => {
+            state.selected = None;
+            state.promotion = Some((from, to));
+            None
+        }
+    }
+}
+
+/// Resultado de soltar/clicar uma peça em uma casa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MoveTarget {
+    Move(Move),
+    /// Promoção: a peça ainda precisa ser escolhida.
+    Promotion {
+        from: Square,
+        to: Square,
+    },
 }
 
 /// Casa onde o lance "termina" visualmente (para roque, a casa final do rei).
@@ -260,19 +381,17 @@ fn display_target(m: Move) -> Square {
 }
 
 /// Encontra o lance legal `from → to`. Aceita roque clicando na casa final do rei
-/// ou na torre. Promoções escolhem a dama (TODO: diálogo de promoção).
-fn find_move(legal: &shakmaty::MoveList, from: Square, to: Square) -> Option<Move> {
-    let mut candidates = legal
+/// ou na torre. Em promoções, devolve [`MoveTarget::Promotion`] para o usuário
+/// escolher a peça.
+fn find_move(legal: &shakmaty::MoveList, from: Square, to: Square) -> Option<MoveTarget> {
+    let first = *legal
         .iter()
-        .filter(|m| m.from() == Some(from) && (display_target(**m) == to || m.to() == to));
-    let first = *candidates.next()?;
+        .find(|m| m.from() == Some(from) && (display_target(**m) == to || m.to() == to))?;
     if first.is_promotion() {
-        return legal
-            .iter()
-            .find(|m| m.from() == Some(from) && m.to() == to && m.promotion() == Some(Role::Queen))
-            .copied();
+        Some(MoveTarget::Promotion { from, to })
+    } else {
+        Some(MoveTarget::Move(first))
     }
-    Some(first)
 }
 
 fn piece_glyphs(role: Role) -> (char, char) {
@@ -353,4 +472,68 @@ fn draw_arrow(painter: &egui::Painter, geo: &Geometry, arrow: Arrow) {
         theme::board::ARROW,
         Stroke::NONE,
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn legal(fen: &str) -> (Chess, shakmaty::MoveList) {
+        let pos = ic_core::fen::parse_fen(fen).unwrap();
+        let moves = pos.legal_moves();
+        (pos, moves)
+    }
+
+    #[test]
+    fn promotion_requires_choice() {
+        let (_, moves) = legal("8/4P3/8/8/8/8/k7/4K3 w - - 0 1");
+        assert_eq!(
+            find_move(&moves, Square::E7, Square::E8),
+            Some(MoveTarget::Promotion {
+                from: Square::E7,
+                to: Square::E8
+            })
+        );
+    }
+
+    #[test]
+    fn capture_promotion_requires_choice() {
+        let (_, moves) = legal("3r4/4P3/8/8/8/8/k7/4K3 w - - 0 1");
+        assert!(matches!(
+            find_move(&moves, Square::E7, Square::D8),
+            Some(MoveTarget::Promotion { .. })
+        ));
+    }
+
+    #[test]
+    fn normal_move_and_castling() {
+        let (_, moves) = legal("4k3/8/8/8/8/8/4P3/4K2R w K - 0 1");
+        assert!(matches!(
+            find_move(&moves, Square::E2, Square::E4),
+            Some(MoveTarget::Move(_))
+        ));
+        // Roque clicando na casa final do rei ou na torre.
+        for to in [Square::G1, Square::H1] {
+            let Some(MoveTarget::Move(m)) = find_move(&moves, Square::E1, to) else {
+                panic!("roque esperado");
+            };
+            assert!(m.is_castle());
+        }
+        assert_eq!(find_move(&moves, Square::E2, Square::E5), None);
+    }
+
+    #[test]
+    fn picker_squares_go_toward_center() {
+        let white = promotion_squares(Square::E8);
+        assert_eq!(
+            white.map(|(_, sq)| sq),
+            [Square::E8, Square::E7, Square::E6, Square::E5]
+        );
+        assert_eq!(white[0].0, Role::Queen);
+        let black = promotion_squares(Square::A1);
+        assert_eq!(
+            black.map(|(_, sq)| sq),
+            [Square::A1, Square::A2, Square::A3, Square::A4]
+        );
+    }
 }

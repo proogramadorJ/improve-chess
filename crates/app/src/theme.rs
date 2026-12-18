@@ -43,6 +43,10 @@ pub mod board {
     pub const LEGAL_DOT: Color32 = Color32::from_rgba_premultiplied(20, 60, 20, 90);
     pub const CHECK: Color32 = Color32::from_rgba_premultiplied(200, 30, 30, 150);
     pub const ARROW: Color32 = Color32::from_rgba_premultiplied(200, 40, 40, 170);
+    pub const PROMOTION_DIM: Color32 = Color32::from_rgba_premultiplied(0, 0, 0, 110);
+    pub const PROMOTION_SQUARE: Color32 = Color32::from_rgb(250, 245, 235);
+    pub const PROMOTION_BG: Color32 = Color32::from_rgb(205, 205, 200);
+    pub const PROMOTION_HOVER: Color32 = Color32::from_rgb(235, 150, 60);
 }
 
 /// Cores da notação.

@@ -24,6 +24,7 @@ cargo fmt --all                             # formatação
 RUST_LOG=uci=trace cargo run                # mostra o tráfego UCI com a engine
 IC_SCREENSHOT=/tmp/shot.ppm cargo run -- arquivo.pgn   # grava a janela e fecha (só debug)
 IC_DEV_OPEN=engine cargo run                # abre direto a janela "Configurar engine" (só debug)
+IC_DEV_OPEN=promotion cargo run             # abre o seletor de promoção (só debug)
 ```
 
 Antes de considerar uma tarefa pronta: `cargo fmt --all`, `cargo clippy
@@ -70,8 +71,12 @@ improve-chess (app, GUI egui/eframe)
   `EngineError`), `anyhow` apenas no binário. Nada de `unwrap()`/`expect()` fora
   de testes, exceto invariantes documentadas.
 - Sem `unsafe` (`unsafe_code = "forbid"`).
-- Textos da interface, documentação e comentários em **português**;
-  identificadores em inglês.
+- Idiomas:
+  - textos da interface, `CLAUDE.md`, `todo-list.md`, doc comments e
+    comentários no código: **português**;
+  - **`README.md` e mensagens de commit: inglês** (commits no imperativo,
+    ex.: `Add promotion picker to the board`);
+  - identificadores no código: inglês.
 - Testes unitários no próprio módulo (`#[cfg(test)]`); testes de integração em
   `crates/<crate>/tests/`. Regras de xadrez e parsing ficam nos crates de
   biblioteca, para poderem ser testadas sem GUI.

@@ -1,65 +1,70 @@
 # Improve Chess
 
-Aplicativo desktop para estudar e melhorar no xadrez: importe partidas, navegue
-pela notação com variantes e comentários e analise com o Stockfish. A interface é
-inspirada no ChessBase Reader, em versão mais simples.
+A desktop app for studying chess and getting better at it: import games, browse
+the notation with variations and comments, and analyze with Stockfish. The
+interface is inspired by ChessBase Reader, in a simpler form.
 
-Roda em **Linux, Windows e macOS**.
+Runs on **Linux, Windows and macOS**.
 
-## Funcionalidades atuais
+> The user interface is currently in Brazilian Portuguese.
 
-- Abrir arquivos PGN (várias partidas, variantes, comentários, NAGs) e colar PGN
-- Importar posição FEN; copiar FEN/PGN; salvar a partida em PGN
-- Tabuleiro com lances por clique ou arraste (novas variantes são criadas automaticamente)
-- Notação no estilo ChessBase, com barra de anotações (`!!`, `!`, `!?`, `±`, `+-`...)
-- Análise contínua com Stockfish (MultiPV, avaliação, profundidade, seta do melhor lance)
+## Current features
 
-Veja o roadmap completo em [`todo-list.md`](todo-list.md).
+- Open PGN files (multiple games, variations, comments, NAGs) and paste PGN text
+- Import a FEN position; copy FEN/PGN; save the game as PGN
+- Board with click or drag-and-drop moves (new variations are created automatically)
+- Promotion picker (queen, knight, rook, bishop) right on the board
+- ChessBase-style notation with an annotation toolbar (`!!`, `!`, `!?`, `±`, `+-`...)
+- Continuous Stockfish analysis (MultiPV, evaluation, depth, best-move arrow)
+- Engine settings window showing the detected engine's name, version and author
 
-## Requisitos
+See the full roadmap (in Portuguese) in [`todo-list.md`](todo-list.md).
 
-- Rust 1.97 ou superior (`rustup update`)
-- [Stockfish](https://stockfishchess.org/download/) instalado. O app o procura no
-  `PATH`, em diretórios comuns e em `engines/` ao lado do executável; também é
-  possível informar o caminho em *Engine → Configurar*.
+## Requirements
 
-  | Sistema | Instalação sugerida |
+- Rust 1.97 or newer (`rustup update`)
+- [Stockfish](https://stockfishchess.org/download/) installed. The app looks for
+  it on the `PATH`, in common install locations and in an `engines/` folder next
+  to the executable; you can also set the path in *Engine → Configurar*.
+
+  | System | Suggested install |
   |---|---|
-  | Linux | `sudo apt install stockfish` (ou o binário do site) |
+  | Linux | `sudo apt install stockfish` (or the binary from the website) |
   | macOS | `brew install stockfish` |
-  | Windows | baixe o `.exe` do site e aponte o caminho em *Engine → Configurar* |
+  | Windows | download the `.exe` from the website and set its path in *Engine → Configurar* |
 
-## Executar
+## Running
 
 ```bash
 cargo run --release
 cargo run --release -- assets/samples/evergreen.pgn
 ```
 
-## Atalhos
+## Keyboard shortcuts
 
-| Tecla | Ação |
+| Key | Action |
 |---|---|
-| ← / → | lance anterior / próximo |
-| Home / End | início / fim da linha |
-| Ctrl+O | abrir PGN |
-| Ctrl+S | salvar PGN |
-| Ctrl+N | nova partida |
+| ← / → | previous / next move |
+| Home / End | start / end of the line |
+| Esc | cancel the promotion picker |
+| Ctrl+O | open PGN |
+| Ctrl+S | save PGN |
+| Ctrl+N | new game |
 
-## Estrutura
+## Project layout
 
 ```
 crates/
-  ic-core/    modelo da partida (árvore de lances, cabeçalhos, NAGs, FEN)
-  ic-import/  leitura/escrita de PGN, FEN e fontes online (futuro)
-  ic-engine/  protocolo UCI e integração com o Stockfish
-  app/        interface gráfica (egui/eframe), binário `improve-chess`
+  ic-core/    game model (move tree, headers, NAGs, FEN)
+  ic-import/  PGN read/write, FEN and online sources (planned)
+  ic-engine/  UCI protocol and Stockfish integration
+  app/        GUI (egui/eframe), `improve-chess` binary
 assets/
-  fonts/      DejaVu Sans (glifos das peças), com licença
-  samples/    PGNs de exemplo
+  fonts/      DejaVu Sans (piece glyphs), with its license
+  samples/    sample PGN files
 ```
 
-## Desenvolvimento
+## Development
 
 ```bash
 cargo test --workspace
@@ -67,9 +72,9 @@ cargo clippy --workspace --all-targets
 cargo fmt --all
 ```
 
-Convenções e arquitetura estão em [`CLAUDE.md`](CLAUDE.md).
+Conventions and architecture are described in [`CLAUDE.md`](CLAUDE.md).
 
-## Créditos
+## Credits
 
-A fonte [DejaVu Sans](https://dejavu-fonts.github.io/) é distribuída sob a sua
-própria licença livre (ver `assets/fonts/DejaVu-LICENSE.txt`).
+The [DejaVu Sans](https://dejavu-fonts.github.io/) font is distributed under its
+own free license (see `assets/fonts/DejaVu-LICENSE.txt`).

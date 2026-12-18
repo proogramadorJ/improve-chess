@@ -100,8 +100,16 @@ impl ImproveChessApp {
         }
         // Desenvolvimento: `IC_DEV_OPEN=engine` abre a janela de configuração da engine.
         #[cfg(debug_assertions)]
-        if std::env::var("IC_DEV_OPEN").as_deref() == Ok("engine") {
-            app.dialogs.engine = Some(EngineDialog::from_config(&app.config));
+        match std::env::var("IC_DEV_OPEN").as_deref() {
+            Ok("engine") => app.dialogs.engine = Some(EngineDialog::from_config(&app.config)),
+            Ok("promotion") => {
+                if let Ok(game) = Game::from_fen("8/1k2P3/8/8/8/8/8/4K3 w - - 0 1") {
+                    app.set_game(game);
+                    app.board
+                        .dev_open_promotion(shakmaty::Square::E7, shakmaty::Square::E8);
+                }
+            }
+            _ => {}
         }
         app
     }
