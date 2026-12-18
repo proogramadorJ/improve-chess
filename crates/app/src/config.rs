@@ -1,0 +1,97 @@
+//! Configuração persistente do aplicativo (TOML no diretório de configuração do SO).
+//!
+//! - Linux: `~/.config/improve-chess/config.toml`
+//! - macOS: `~/Library/Application Support/com.ImproveChess.improve-chess/config.toml`
+//! - Windows: `%APPDATA%\ImproveChess\improve-chess\config\config.toml`
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result};
+use directories::ProjectDirs;
+use ic_engine::AnalysisSettings;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppConfig {
+    /// Caminho do executável do Stockfish. `None` = detectar automaticamente.
+    pub engine_path: Option<PathBuf>,
+    pub engine_threads: u32,
+    pub engine_hash_mb: u32,
+    pub engine_multipv: u32,
+    pub board_flipped: bool,
+    /// Último diretório usado em diálogos de arquivo.
+    pub last_dir: Option<PathBuf>,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        let a = AnalysisSettings::default();
+        Self {
+            engine_path: None,
+            engine_threads: a.threads,
+            engine_hash_mb: a.hash_mb,
+            engine_multipv: a.multipv,
+            board_flipped: false,
+            last_dir: None,
+        }
+    }
+}
+
+impl AppConfig {
+    pub fn analysis_settings(&self) -> AnalysisSettings {
+        AnalysisSettings {
+            threads: self.engine_threads.max(1),
+            hash_mb: self.engine_hash_mb.max(16),
+            multipv: self.engine_multipv.clamp(1, 10),
+        }
+    }
+
+    /// Caminho padrão do arquivo de configuração.
+    pub fn default_path() -> Option<PathBuf> {
+        ProjectDirs::from("com", "ImproveChess", "improve-chess")
+            .map(|d| d.config_dir().join("config.toml"))
+    }
+
+    /// Carrega a configuração; usa os padrões se o arquivo não existir ou for inválido.
+    pub fn load(path: &Path) -> Self {
+        match std::fs::read_to_string(path) {
+            Ok(text) => toml::from_str(&text).unwrap_or_else(|e| {
+                tracing::warn!("configuração inválida em {}: {e}", path.display());
+                Self::default()
+            }),
+            Err(_) => Self::default(),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).with_context(|| format!("criando {}", dir.display()))?;
+        }
+        let text = toml::to_string_pretty(self)?;
+        std::fs::write(path, text).with_context(|| format!("gravando {}", path.display()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roundtrip() {
+        let cfg = AppConfig {
+            engine_path: Some(PathBuf::from("/usr/bin/stockfish")),
+            ..AppConfig::default()
+        };
+        let text = toml::to_string_pretty(&cfg).unwrap();
+        let back: AppConfig = toml::from_str(&text).unwrap();
+        assert_eq!(back.engine_path, cfg.engine_path);
+    }
+
+    #[test]
+    fn missing_fields_use_defaults() {
+        let cfg: AppConfig = toml::from_str("board_flipped = true").unwrap();
+        assert!(cfg.board_flipped);
+        assert_eq!(cfg.engine_multipv, AppConfig::default().engine_multipv);
+    }
+}

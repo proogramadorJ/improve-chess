@@ -1,0 +1,51 @@
+//! Captura de tela para desenvolvimento (apenas builds de debug).
+//!
+//! `IC_SCREENSHOT=/caminho/saida.ppm cargo run -- partida.pgn` abre o app,
+//! aguarda alguns frames, grava a janela em PPM e fecha. Útil para revisar a
+//! interface em ambientes sem ferramenta de captura (ex.: Wayland, CI).
+
+use std::{io::Write as _, path::PathBuf};
+
+/// Frames a aguardar antes de capturar (layout e fontes estabilizados).
+const WARMUP_FRAMES: u32 = 10;
+
+#[derive(Debug)]
+pub struct DevScreenshot {
+    path: PathBuf,
+    frames: u32,
+    requested: bool,
+}
+
+impl DevScreenshot {
+    pub fn from_env() -> Option<Self> {
+        std::env::var_os("IC_SCREENSHOT").map(|p| Self {
+            path: PathBuf::from(p),
+            frames: 0,
+            requested: false,
+        })
+    }
+
+    pub fn tick(&mut self, ctx: &egui::Context) {
+        self.frames += 1;
+        ctx.request_repaint();
+        if self.requested || self.frames < WARMUP_FRAMES {
+            return;
+        }
+        self.requested = true;
+        let path = self.path.clone();
+        let ctx2 = ctx.clone();
+        ctx.request_screenshot(move |image| {
+            let [w, h] = image.resolution();
+            let mut data = Vec::with_capacity(w * h * 3 + 32);
+            let _ = write!(data, "P6\n{w} {h}\n255\n");
+            for px in image.pixels() {
+                data.extend_from_slice(&[px.r(), px.g(), px.b()]);
+            }
+            match std::fs::write(&path, data) {
+                Ok(()) => tracing::info!("captura salva em {}", path.display()),
+                Err(e) => tracing::error!("falha ao salvar captura: {e}"),
+            }
+            ctx2.send_viewport_cmd(egui::ViewportCommand::Close);
+        });
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "ic-import"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ic-core.workspace = true
+shakmaty.workspace = true
+pgn-reader.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

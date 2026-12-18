@@ -1,0 +1,103 @@
+# CLAUDE.md
+
+Guia para trabalhar neste repositório.
+
+## O projeto
+
+**Improve Chess** é um aplicativo desktop em Rust para estudar e melhorar no
+xadrez: importar partidas (PGN, FEN; futuramente Lichess e Chess.com), navegar e
+anotar a notação e analisar com o Stockfish. A interface é inspirada no
+ChessBase Reader (tabuleiro à esquerda; notação e engine à direita), em versão
+mais simples. Roda em **Linux, Windows e macOS**.
+
+O roadmap e o status estão em [`todo-list.md`](todo-list.md): **marque `[x]` ao
+concluir um item** e acrescente novos itens quando surgirem.
+
+## Comandos
+
+```bash
+cargo run                                   # abre o app
+cargo run -- assets/samples/evergreen.pgn   # abre com um PGN
+cargo test --workspace                      # todos os testes
+cargo clippy --workspace --all-targets      # lints (pedantic), deve ficar sem warnings
+cargo fmt --all                             # formatação
+RUST_LOG=uci=trace cargo run                # mostra o tráfego UCI com a engine
+IC_SCREENSHOT=/tmp/shot.ppm cargo run -- arquivo.pgn   # grava a janela e fecha (só debug)
+```
+
+Antes de considerar uma tarefa pronta: `cargo fmt --all`, `cargo clippy
+--workspace --all-targets` sem warnings e `cargo test --workspace` passando. O
+CI roda isso com `-D warnings` nas três plataformas.
+
+## Arquitetura
+
+Workspace Cargo em `crates/`, com dependências em uma só direção:
+
+```
+improve-chess (app, GUI egui/eframe)
+  ├── ic-import  (PGN/FEN, fontes online)  ──┐
+  ├── ic-engine  (UCI, Stockfish)          ──┼──> ic-core (modelo de domínio)
+  └── ic-core                              ──┘        └── shakmaty (regras)
+```
+
+- **`ic-core`** — modelo puro, sem I/O nem GUI. `Game` = `Headers` + árvore de
+  lances em arena (`Vec<MoveNode>`, referenciada por `NodeId`; `NodeId::ROOT` é
+  a posição inicial). Em cada nó, `children[0]` é a linha principal e os demais
+  são variantes. Cada nó guarda a posição *após* o lance e a SAN já calculada.
+  Nós excluídos ficam órfãos na arena para manter os `NodeId` estáveis.
+- **`ic-import`** — `pgn::read_pgn` (visitor do `pgn-reader`, tolera partidas
+  inválidas e devolve os erros em `ParsedGames::errors`), `pgn::write_pgn`,
+  `fen::import_fen` e o trait `source::GameSource` para Lichess/Chess.com.
+- **`ic-engine`** — `uci` (parser puro, testável), `process::EngineProcess`
+  (processo + thread leitora + `mpsc`; um `Notifier` acorda a GUI),
+  `analyzer::Analyzer` (máquina de estados Idle/Searching/Stopping: ao trocar
+  de posição envia `stop`, descarta `info` antigos e só recomeça após o
+  `bestmove`), `discovery` (procura o Stockfish por SO).
+- **`improve-chess`** (`crates/app`) — `app.rs` tem o estado e o layout;
+  `ui/` tem os componentes (`board`, `notation`, `engine_panel`, `dialogs`,
+  `game_list`), que **não alteram o estado diretamente**: devolvem uma ação
+  (`NotationAction`, `EngineAction`, `Option<Move>`) que o `app.rs` aplica.
+  `config.rs` persiste a configuração em TOML no diretório do SO (`directories`).
+
+## Convenções
+
+- Rust edition 2024, MSRV 1.97 (`rust-version` no `Cargo.toml` do workspace).
+- Dependências declaradas **só** em `[workspace.dependencies]`; os crates usam
+  `dep.workspace = true`.
+- Erros: `thiserror` nas bibliotecas (`CoreError`, `ImportError`,
+  `EngineError`), `anyhow` apenas no binário. Nada de `unwrap()`/`expect()` fora
+  de testes, exceto invariantes documentadas.
+- Sem `unsafe` (`unsafe_code = "forbid"`).
+- Textos da interface, documentação e comentários em **português**;
+  identificadores em inglês.
+- Testes unitários no próprio módulo (`#[cfg(test)]`); testes de integração em
+  `crates/<crate>/tests/`. Regras de xadrez e parsing ficam nos crates de
+  biblioteca, para poderem ser testadas sem GUI.
+- Os componentes de UI são funções que recebem dados e retornam ações; evite
+  colocar lógica de domínio em `ui/`.
+
+## Multiplataforma
+
+- Use `std::path`/`PathBuf` e `directories` para caminhos; nunca concatene `/`.
+- Código específico de SO fica atrás de `cfg!(...)`/`#[cfg(...)]` (ex.:
+  `CREATE_NO_WINDOW` no Windows em `process.rs`, `windows_subsystem` em `main.rs`).
+- Diálogos de arquivo usam `rfd` com o backend XDG portal no Linux (sem GTK).
+- A fonte DejaVu Sans é embutida (`assets/fonts/`) para os glifos das peças e
+  símbolos de NAG funcionarem igual nos três sistemas. Evite emojis nos rótulos:
+  as fontes de emoji do egui não estão habilitadas.
+- O Stockfish **não** é distribuído com o app; é localizado no PATH, em
+  diretórios comuns ou em `engines/` ao lado do executável, ou configurado
+  pelo usuário em *Engine → Configurar*.
+
+## APIs das dependências (versões recentes)
+
+- **egui/eframe 0.38**: `eframe::App::ui(&mut self, ui, frame)` (não `update`);
+  painéis com `egui::Panel::{left,right,top,bottom}(id).show(ui, ...)` e
+  `egui::CentralPanel::default_margins()` / `no_frame()`; menus com
+  `egui::MenuBar::new().ui(ui, ...)`.
+- **pgn-reader 0.29**: `Visitor` com tipos associados `Tags`, `Movetext`,
+  `Output`; os métodos retornam `ControlFlow` (`Break` encerra a partida atual).
+- **shakmaty 0.30**: roque é `Move::Castle { king, rook }` e `m.to()` é a casa
+  da torre; para a casa do rei use `m.to_uci(CastlingMode::Standard)`.
+
+Em caso de dúvida, consulte o código-fonte em `~/.cargo/registry/src/`.
