@@ -14,6 +14,7 @@ pub mod game;
 pub mod headers;
 pub mod nag;
 pub mod opening;
+pub mod opening_book;
 pub mod player;
 
 pub use error::CoreError;

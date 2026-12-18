@@ -57,4 +57,6 @@ pub mod notation {
     pub const VARIATION: Color32 = Color32::from_rgb(60, 110, 60);
     pub const CURRENT_BG: Color32 = Color32::from_rgb(20, 20, 20);
     pub const CURRENT_FG: Color32 = Color32::WHITE;
+    /// Nome da abertura no cabeçalho.
+    pub const OPENING: Color32 = Color32::from_rgb(150, 75, 20);
 }

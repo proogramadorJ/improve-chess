@@ -127,7 +127,8 @@ fn build(game: &Game) -> Vec<Paragraph> {
 }
 
 /// Cabeçalho centralizado: jogadores, resultado, abertura e evento.
-pub fn header(ui: &mut egui::Ui, game: &Game) {
+/// Cabeçalho: jogadores, abertura (até o lance atual) e dados do evento.
+pub fn header(ui: &mut egui::Ui, game: &Game, opening: &ic_core::Opening) {
     let h = &game.headers;
     let elo = |tag: &str| h.get(tag).map(|e| format!(" ({e})")).unwrap_or_default();
     ui.vertical_centered(|ui| {
@@ -143,8 +144,12 @@ pub fn header(ui: &mut egui::Ui, game: &Game) {
             .strong()
             .size(16.0),
         );
+        let label = opening.label();
+        if !label.is_empty() {
+            ui.label(RichText::new(label).color(theme::notation::OPENING));
+        }
         let mut info = Vec::new();
-        for tag in ["ECO", "Event", "Site", "Date", "Round"] {
+        for tag in ["Event", "Site", "Date", "Round"] {
             if let Some(v) = h.get(tag).filter(|v| !v.is_empty() && !v.starts_with('?')) {
                 info.push(v.to_owned());
             }

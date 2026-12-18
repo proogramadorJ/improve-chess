@@ -98,7 +98,9 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [x] Filtros: período e ritmo (bullet/blitz/rápida/diária)
 - [ ] Filtros: cor e resultado
 - [x] Lista de partidas: coluna e filtro por abertura (família), a partir das tags `ECO`/`Opening`/`ECOUrl`
-- [ ] Base de aberturas embutida: reconhecer a abertura pelos lances (análise livre, PGN sem tags)
+- [x] Base de aberturas embutida (Lichess, CC0): reconhece a abertura pelos lances, com transposições
+- [x] Abertura atual no cabeçalho da notação, atualizada a cada lance
+- [ ] Árvore de aberturas com as partidas do usuário (lances, frequência e resultado por posição)
 - [x] Buscas em thread separada com cancelamento e indicador de progresso
 - [x] *Configurações → Minhas contas*: usuários do Chess.com/Lichess e nomes em PGN
 - [x] Partidas do usuário reconhecidas: coluna "Você", placar, filtro "Só minhas partidas"

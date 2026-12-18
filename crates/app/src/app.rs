@@ -16,7 +16,10 @@ use std::{
 };
 
 use egui::{Key, KeyboardShortcut, Modifiers};
-use ic_core::{Game, NodeId};
+use ic_core::{
+    Game, NodeId, Opening,
+    opening_book::{game_opening, opening_at},
+};
 use ic_engine::{Analyzer, EngineError, EngineProcess};
 use ic_import::pgn::{self, ParsedGames};
 use shakmaty::{Move, uci::UciMove};
@@ -50,6 +53,8 @@ pub struct ImproveChessApp {
     /// Partidas do último PGN carregado.
     database: Vec<Game>,
     database_name: String,
+    /// Abertura de cada partida do banco (pela base de aberturas), em cache.
+    database_openings: Vec<Opening>,
     game_index: Option<usize>,
     list: GameListState,
     /// Importação online em andamento.
@@ -88,6 +93,7 @@ impl ImproveChessApp {
             config_path,
             database: Vec::new(),
             database_name: String::new(),
+            database_openings: Vec::new(),
             game_index: None,
             list: GameListState::default(),
             import_job: None,
@@ -219,6 +225,10 @@ impl ImproveChessApp {
             && let Some(slot) = self.database.get_mut(i)
         {
             *slot = self.game.clone();
+            // A abertura pode ter mudado com lances editados.
+            if let Some(o) = self.database_openings.get_mut(i) {
+                *o = game_opening(&self.game);
+            }
         }
     }
 
@@ -268,6 +278,7 @@ impl ImproveChessApp {
             return;
         }
         self.store_current_game();
+        self.database_openings = games.iter().map(game_opening).collect();
         self.database = games;
         self.database_name = name;
         self.game_index = None;
@@ -966,6 +977,7 @@ impl ImproveChessApp {
                 game_list::Database {
                     name: &self.database_name,
                     games: &self.database,
+                    openings: &self.database_openings,
                     current: self.game_index,
                 },
                 &mut self.list,
@@ -1053,7 +1065,7 @@ impl eframe::App for ImproveChessApp {
                     });
 
                 egui::CentralPanel::default_margins().show(ui, |ui| {
-                    notation::header(ui, &self.game);
+                    notation::header(ui, &self.game, &opening_at(&self.game, self.current));
                     ui.separator();
                     let mut action = None;
                     egui::Panel::bottom("nag_bar").show(ui, |ui| {

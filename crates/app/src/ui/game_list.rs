@@ -116,6 +116,8 @@ fn outcome_color(ui: &egui::Ui, outcome: Outcome) -> egui::Color32 {
 pub struct Database<'a> {
     pub name: &'a str,
     pub games: &'a [Game],
+    /// Abertura de cada partida (mesma ordem de `games`), calculada ao carregar.
+    pub openings: &'a [Opening],
     /// Partida aberta no momento.
     pub current: Option<usize>,
 }
@@ -136,6 +138,7 @@ pub fn window(
     let Database {
         name: title,
         games,
+        openings,
         current,
     } = db;
     let mut chosen = None;
@@ -145,10 +148,6 @@ pub fn window(
         .open(open)
         .default_size([920.0, 440.0])
         .show(ctx, |ui| {
-            let openings: Vec<Opening> = games
-                .iter()
-                .map(|g| Opening::from_headers(&g.headers))
-                .collect();
             let needle = state.filter.to_lowercase();
             // Filtros de texto e "só minhas"; a abertura é filtrada depois, para
             // a caixa de aberturas contar só as partidas que passam nos demais.

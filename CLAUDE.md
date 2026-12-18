@@ -58,6 +58,11 @@ improve-chess (app, GUI egui/eframe)
   nomes de PGN comparados sem ordem/pontuação). `opening::Opening` lê a
   abertura das tags (`Opening` do Lichess, nome extraído de `ECOUrl` do
   Chess.com, `ECO`) e `opening::family` agrupa as variantes.
+  `opening_book` embute `assets/openings/*.tsv` (lista do Lichess, CC0) e
+  classifica pela posição mais avançada conhecida (hash Zobrist, pega
+  transposições); `game_opening`/`opening_at` usam a base e recorrem às tags
+  só em partidas que não começam na posição inicial. No app, as aberturas do
+  banco ficam em cache (`database_openings`), recalculadas ao carregar/editar.
 - **`ic-import`** — `pgn::read_pgn` (visitor do `pgn-reader`, tolera partidas
   inválidas e devolve os erros em `ParsedGames::errors`), `pgn::write_pgn`,
   `fen::import_fen`, o trait `source::GameSource` (síncrono, com callback de
