@@ -26,7 +26,7 @@ pub fn read_pgn<R: Read>(input: R) -> Result<ParsedGames, ImportError> {
         match result {
             Ok(game) => out.games.push(game),
             Err(err) => {
-                tracing::warn!(%err, "partida ignorada");
+                tracing::warn!(%err, "skipping invalid game");
                 out.errors.push(err);
             }
         }

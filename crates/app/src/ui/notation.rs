@@ -3,7 +3,7 @@
 use egui::{RichText, Sense};
 use ic_core::{Game, Nag, NodeId};
 
-use crate::theme;
+use crate::{i18n::Strings, theme};
 
 /// Ação solicitada pelo usuário no painel de notação.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -254,7 +254,12 @@ const TOOLBAR_NAGS: &[Nag] = &[
 ];
 
 /// Barra de anotações. Desabilitada na posição inicial (não há lance a anotar).
-pub fn toolbar(ui: &mut egui::Ui, game: &Game, current: NodeId) -> Option<NotationAction> {
+pub fn toolbar(
+    ui: &mut egui::Ui,
+    tr: &Strings,
+    game: &Game,
+    current: NodeId,
+) -> Option<NotationAction> {
     let mut action = None;
     let has_move = current != NodeId::ROOT;
     let nags = if has_move {
@@ -273,24 +278,20 @@ pub fn toolbar(ui: &mut egui::Ui, game: &Game, current: NodeId) -> Option<Notati
             ui.separator();
             if ui
                 .button("{ }")
-                .on_hover_text("Comentário após o lance")
+                .on_hover_text(tr.comment_hint_button)
                 .clicked()
             {
                 action = Some(NotationAction::EditComment);
             }
             let in_variation = has_move && !game.is_mainline(current);
             if ui
-                .add_enabled(in_variation, egui::Button::new("⬆ Promover"))
-                .on_hover_text("Promover variante")
+                .add_enabled(in_variation, egui::Button::new(tr.promote))
+                .on_hover_text(tr.promote_hint)
                 .clicked()
             {
                 action = Some(NotationAction::PromoteVariation);
             }
-            if ui
-                .button("✂ Excluir")
-                .on_hover_text("Excluir a partir deste lance")
-                .clicked()
-            {
+            if ui.button(tr.delete).on_hover_text(tr.delete_hint).clicked() {
                 action = Some(NotationAction::DeleteFrom);
             }
         });

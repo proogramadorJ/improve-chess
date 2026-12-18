@@ -42,8 +42,8 @@ impl DevScreenshot {
                 data.extend_from_slice(&[px.r(), px.g(), px.b()]);
             }
             match std::fs::write(&path, data) {
-                Ok(()) => tracing::info!("captura salva em {}", path.display()),
-                Err(e) => tracing::error!("falha ao salvar captura: {e}"),
+                Ok(()) => tracing::info!("screenshot saved to {}", path.display()),
+                Err(e) => tracing::error!("could not save screenshot: {e}"),
             }
             ctx2.send_viewport_cmd(egui::ViewportCommand::Close);
         });

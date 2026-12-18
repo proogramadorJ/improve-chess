@@ -2,9 +2,9 @@
 
 use std::{path::PathBuf, sync::mpsc};
 
-use ic_engine::EngineId;
+use ic_engine::{EngineError, EngineId};
 
-use crate::config::AppConfig;
+use crate::{config::AppConfig, i18n::Strings};
 
 /// Estado das janelas abertas.
 #[derive(Debug, Default)]
@@ -39,8 +39,12 @@ pub enum TextOutcome {
 }
 
 /// Janela modal genérica com um campo de texto.
+///
+/// `key` identifica a janela de forma estável (o título muda com o idioma).
 pub fn text_window(
     ctx: &egui::Context,
+    tr: &Strings,
+    key: &'static str,
     title: &str,
     hint: &str,
     multiline: bool,
@@ -49,6 +53,7 @@ pub fn text_window(
     let mut outcome = TextOutcome::Open;
     let mut open = true;
     egui::Window::new(title)
+        .id(egui::Id::unique(("text_dialog", key)))
         .open(&mut open)
         .collapsible(false)
         .resizable(true)
@@ -71,10 +76,10 @@ pub fn text_window(
                 ui.colored_label(ui.visuals().error_fg_color, err);
             }
             ui.horizontal(|ui| {
-                if ui.button("OK").clicked() {
+                if ui.button(tr.ok).clicked() {
                     outcome = TextOutcome::Confirmed(dialog.text.clone());
                 }
-                if ui.button("Cancelar").clicked() {
+                if ui.button(tr.cancel).clicked() {
                     outcome = TextOutcome::Cancelled;
                 }
             });
@@ -90,9 +95,11 @@ pub fn text_window(
 pub enum ProbeState {
     /// Nenhum executável para identificar.
     NoEngine,
-    Running(mpsc::Receiver<Result<EngineId, String>>),
+    Running(mpsc::Receiver<Result<EngineId, EngineError>>),
     Done(EngineId),
-    Failed(String),
+    Failed(EngineError),
+    /// A thread de identificação terminou sem responder.
+    Interrupted,
 }
 
 /// Configuração da engine sendo editada.
@@ -144,7 +151,7 @@ impl EngineDialog {
                     let (tx, rx) = mpsc::channel();
                     let ctx = ctx.clone();
                     std::thread::spawn(move || {
-                        let result = ic_engine::probe::probe(&path).map_err(|e| e.to_string());
+                        let result = ic_engine::probe::probe(&path);
                         // Se a janela já foi fechada o receptor não existe mais: tudo bem.
                         let _ = tx.send(result);
                         ctx.request_repaint();
@@ -159,7 +166,7 @@ impl EngineDialog {
                 Ok(Err(e)) => self.probe = ProbeState::Failed(e),
                 Err(mpsc::TryRecvError::Empty) => {}
                 Err(mpsc::TryRecvError::Disconnected) => {
-                    self.probe = ProbeState::Failed("a identificação foi interrompida".into());
+                    self.probe = ProbeState::Interrupted;
                 }
             }
         }
@@ -172,8 +179,8 @@ pub enum EngineDialogOutcome {
     Cancelled,
 }
 
-fn engine_id_rows(ui: &mut egui::Ui, probe: &ProbeState) {
-    ui.label("Engine:");
+fn engine_id_rows(ui: &mut egui::Ui, tr: &Strings, probe: &ProbeState) {
+    ui.label(tr.engine);
     match probe {
         ProbeState::NoEngine => {
             ui.weak("—");
@@ -181,7 +188,7 @@ fn engine_id_rows(ui: &mut egui::Ui, probe: &ProbeState) {
         ProbeState::Running(_) => {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.weak("Identificando…");
+                ui.weak(tr.identifying);
             });
         }
         ProbeState::Done(id) => {
@@ -189,33 +196,41 @@ fn engine_id_rows(ui: &mut egui::Ui, probe: &ProbeState) {
             ui.label(egui::RichText::new(name).strong());
         }
         ProbeState::Failed(e) => {
-            ui.colored_label(ui.visuals().error_fg_color, e);
+            ui.colored_label(ui.visuals().error_fg_color, tr.engine_error(e));
+        }
+        ProbeState::Interrupted => {
+            ui.colored_label(ui.visuals().error_fg_color, tr.probe_interrupted);
         }
     }
     ui.end_row();
 
     if let ProbeState::Done(id) = probe {
-        ui.label("Versão:");
+        ui.label(tr.version);
         match id.name_and_version().1 {
             Some(v) => ui.label(egui::RichText::new(v).strong()),
-            None => ui.weak("não informada"),
+            None => ui.weak(tr.not_reported),
         };
         ui.end_row();
 
         if !id.author.is_empty() {
-            ui.label("Autor:");
+            ui.label(tr.author);
             ui.label(&id.author);
             ui.end_row();
         }
     }
 }
 
-pub fn engine_window(ctx: &egui::Context, dialog: &mut EngineDialog) -> EngineDialogOutcome {
+pub fn engine_window(
+    ctx: &egui::Context,
+    tr: &Strings,
+    dialog: &mut EngineDialog,
+) -> EngineDialogOutcome {
     let mut outcome = EngineDialogOutcome::Open;
     let mut open = true;
     let max_threads =
         std::thread::available_parallelism().map_or(1, |n| u32::try_from(n.get()).unwrap_or(1));
-    egui::Window::new("Configurar engine")
+    egui::Window::new(tr.engine_settings_title)
+        .id(egui::Id::unique("engine_settings_window"))
         .open(&mut open)
         .collapsible(false)
         .default_width(480.0)
@@ -225,17 +240,17 @@ pub fn engine_window(ctx: &egui::Context, dialog: &mut EngineDialog) -> EngineDi
                 .num_columns(2)
                 .spacing([8.0, 8.0])
                 .show(ui, |ui| {
-                    ui.label("Executável:");
+                    ui.label(tr.executable);
                     ui.horizontal(|ui| {
                         let resp = ui.add(
                             egui::TextEdit::singleline(&mut dialog.path)
-                                .hint_text("vazio = detectar automaticamente")
+                                .hint_text(tr.executable_hint)
                                 .desired_width(280.0),
                         );
                         path_focused = resp.has_focus();
-                        if ui.button("Procurar…").clicked()
+                        if ui.button(tr.browse).clicked()
                             && let Some(p) = rfd::FileDialog::new()
-                                .set_title("Executável do Stockfish")
+                                .set_title(tr.stockfish_executable)
                                 .pick_file()
                         {
                             dialog.path = p.display().to_string();
@@ -243,20 +258,20 @@ pub fn engine_window(ctx: &egui::Context, dialog: &mut EngineDialog) -> EngineDi
                     });
                     ui.end_row();
 
-                    ui.label("Detectado:");
+                    ui.label(tr.detected);
                     match &dialog.detected {
                         Some(p) => ui.label(p.display().to_string()),
-                        None => ui.weak("Stockfish não encontrado no PATH"),
+                        None => ui.weak(tr.not_found_on_path),
                     };
                     ui.end_row();
 
-                    engine_id_rows(ui, &dialog.probe);
+                    engine_id_rows(ui, tr, &dialog.probe);
 
-                    ui.label("Threads:");
+                    ui.label(tr.threads);
                     ui.add(egui::Slider::new(&mut dialog.threads, 1..=max_threads));
                     ui.end_row();
 
-                    ui.label("Hash (MB):");
+                    ui.label(tr.hash_mb);
                     ui.add(egui::Slider::new(&mut dialog.hash_mb, 16..=4096).logarithmic(true));
                     ui.end_row();
                 });
@@ -264,13 +279,16 @@ pub fn engine_window(ctx: &egui::Context, dialog: &mut EngineDialog) -> EngineDi
             if !path_focused {
                 dialog.update_probe(ui.ctx());
             }
-            ui.hyperlink_to("Baixar o Stockfish", "https://stockfishchess.org/download/");
+            ui.hyperlink_to(
+                tr.download_stockfish,
+                "https://stockfishchess.org/download/",
+            );
             ui.separator();
             ui.horizontal(|ui| {
-                if ui.button("Salvar").clicked() {
+                if ui.button(tr.save).clicked() {
                     outcome = EngineDialogOutcome::Saved;
                 }
-                if ui.button("Cancelar").clicked() {
+                if ui.button(tr.cancel).clicked() {
                     outcome = EngineDialogOutcome::Cancelled;
                 }
             });

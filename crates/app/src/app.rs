@@ -17,12 +17,13 @@ use std::{
 
 use egui::{Key, KeyboardShortcut, Modifiers};
 use ic_core::{Game, NodeId};
-use ic_engine::{Analyzer, EngineProcess};
+use ic_engine::{Analyzer, EngineError, EngineProcess};
 use ic_import::pgn::{self, ParsedGames};
 use shakmaty::{Move, uci::UciMove};
 
 use crate::{
     config::AppConfig,
+    i18n::{Language, Strings},
     theme,
     ui::{
         board::{self, Arrow, BoardState},
@@ -55,7 +56,7 @@ pub struct ImproveChessApp {
 
     analyzer: Option<Analyzer>,
     analysis_on: bool,
-    engine_error: Option<String>,
+    engine_error: Option<EngineError>,
 
     dialogs: Dialogs,
     status: Option<String>,
@@ -112,6 +113,20 @@ impl ImproveChessApp {
             _ => {}
         }
         app
+    }
+
+    /// Textos no idioma configurado.
+    fn tr(&self) -> &'static Strings {
+        self.config.language.strings()
+    }
+
+    fn set_language(&mut self, language: Language) {
+        if self.config.language != language {
+            self.config.language = language;
+            // Mensagens já exibidas estão no idioma anterior.
+            self.status = None;
+            self.save_config();
+        }
     }
 
     // ---------------------------------------------------------------- partida
@@ -198,9 +213,10 @@ impl ImproveChessApp {
         let ok = parsed.games.len();
         let failed = parsed.errors.len();
         if ok == 0 {
+            let tr = self.tr();
             self.status = Some(match parsed.errors.first() {
-                Some(e) => format!("Nenhuma partida válida: {e}"),
-                None => "Nenhuma partida encontrada.".into(),
+                Some(e) => (tr.no_valid_games)(&tr.import_error(e)),
+                None => tr.no_games_found.to_owned(),
             });
             return;
         }
@@ -210,10 +226,11 @@ impl ImproveChessApp {
         self.game_index = None;
         self.select_game(0);
         self.dialogs.game_list_open = ok > 1;
+        let tr = self.tr();
         self.status = Some(if failed > 0 {
-            format!("{ok} partida(s) carregada(s), {failed} com erro (ignoradas).")
+            (tr.games_loaded_with_errors)(ok, failed)
         } else {
-            format!("{ok} partida(s) carregada(s).")
+            (tr.games_loaded)(ok)
         });
     }
 
@@ -233,13 +250,17 @@ impl ImproveChessApp {
                     self.save_config();
                 }
             }
-            Err(e) => self.status = Some(format!("Erro ao abrir {}: {e}", path.display())),
+            Err(e) => {
+                let tr = self.tr();
+                let msg = (tr.open_failed)(&path.display().to_string(), &tr.import_error(&e));
+                self.status = Some(msg);
+            }
         }
     }
 
     fn open_pgn_dialog(&mut self) {
         let mut dlg = rfd::FileDialog::new()
-            .set_title("Abrir PGN")
+            .set_title(self.tr().tb_open_hint)
             .add_filter("PGN", &["pgn", "PGN"]);
         if let Some(dir) = &self.config.last_dir {
             dlg = dlg.set_directory(dir);
@@ -256,7 +277,7 @@ impl ImproveChessApp {
             self.game.headers.black().replace([',', ' '], "_")
         );
         let mut dlg = rfd::FileDialog::new()
-            .set_title("Salvar partida")
+            .set_title(self.tr().save_game_title)
             .add_filter("PGN", &["pgn"])
             .set_file_name(suggested);
         if let Some(dir) = &self.config.last_dir {
@@ -264,8 +285,8 @@ impl ImproveChessApp {
         }
         if let Some(path) = dlg.save_file() {
             match std::fs::write(&path, pgn::write_pgn(&self.game)) {
-                Ok(()) => self.status = Some(format!("Partida salva em {}", path.display())),
-                Err(e) => self.status = Some(format!("Erro ao salvar: {e}")),
+                Ok(()) => self.status = Some((self.tr().game_saved)(&path.display().to_string())),
+                Err(e) => self.status = Some((self.tr().save_failed)(&e.to_string())),
             }
         }
     }
@@ -276,7 +297,7 @@ impl ImproveChessApp {
         if let Some(path) = &self.config_path
             && let Err(e) = self.config.save(path)
         {
-            tracing::warn!("não foi possível salvar a configuração: {e:#}");
+            tracing::warn!("could not save config: {e:#}");
         }
     }
 
@@ -290,8 +311,7 @@ impl ImproveChessApp {
             .clone()
             .or_else(ic_engine::discovery::find_stockfish)
         else {
-            self.engine_error =
-                Some("Stockfish não encontrado. Informe o caminho do executável.".into());
+            self.engine_error = Some(EngineError::NotFound);
             self.dialogs.engine = Some(EngineDialog::from_config(&self.config));
             return false;
         };
@@ -302,13 +322,13 @@ impl ImproveChessApp {
             .and_then(|p| Analyzer::new(p, self.config.analysis_settings()))
         {
             Ok(a) => {
-                tracing::info!("engine iniciada: {} ({})", a.engine_name(), path.display());
+                tracing::info!("engine started: {} ({})", a.engine_name(), path.display());
                 self.analyzer = Some(a);
                 self.engine_error = None;
                 true
             }
             Err(e) => {
-                self.engine_error = Some(e.to_string());
+                self.engine_error = Some(e);
                 false
             }
         }
@@ -324,7 +344,7 @@ impl ImproveChessApp {
             return;
         };
         if let Err(e) = analyzer.poll() {
-            self.engine_error = Some(e.to_string());
+            self.engine_error = Some(e);
             self.analyzer = None;
             self.analysis_on = false;
             return;
@@ -336,7 +356,7 @@ impl ImproveChessApp {
             if analyzer.position() != Some(pos)
                 && let Err(e) = analyzer.analyze(pos.clone())
             {
-                self.engine_error = Some(e.to_string());
+                self.engine_error = Some(e);
             }
         }
     }
@@ -349,7 +369,7 @@ impl ImproveChessApp {
                     if let Some(a) = &mut self.analyzer
                         && let Err(e) = a.stop()
                     {
-                        self.engine_error = Some(e.to_string());
+                        self.engine_error = Some(e);
                     }
                 } else if self.start_engine(ctx)
                     && let Some(a) = &mut self.analyzer
@@ -357,7 +377,7 @@ impl ImproveChessApp {
                     self.analysis_on = true;
                     let pos = self.game.position(self.current).clone();
                     if let Err(e) = a.analyze(pos) {
-                        self.engine_error = Some(e.to_string());
+                        self.engine_error = Some(e);
                     }
                 }
             }
@@ -370,7 +390,7 @@ impl ImproveChessApp {
                         pv.saturating_sub(1)
                     };
                     if let Err(e) = a.set_multipv(pv) {
-                        self.engine_error = Some(e.to_string());
+                        self.engine_error = Some(e);
                     }
                     self.config.engine_multipv = a.settings().multipv;
                     self.save_config();
@@ -469,57 +489,66 @@ impl ImproveChessApp {
     }
 
     fn menu_bar(&mut self, ui: &mut egui::Ui) {
+        let tr = self.tr();
+        let ctx = ui.ctx().clone();
+        let item = |text: &'static str, shortcut: Option<&KeyboardShortcut>| {
+            let b = egui::Button::new(text);
+            match shortcut {
+                Some(s) => b.shortcut_text(ctx.format_shortcut(s)),
+                None => b,
+            }
+        };
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("Arquivo", |ui| {
-                if ui.button("Abrir PGN…  (Ctrl+O)").clicked() {
+            ui.menu_button(tr.menu_file, |ui| {
+                if ui.add(item(tr.open_pgn, Some(&SHORTCUT_OPEN))).clicked() {
                     self.open_pgn_dialog();
                 }
-                if ui.button("Colar PGN…").clicked() {
+                if ui.button(tr.paste_pgn).clicked() {
                     self.dialogs.pgn = Some(TextDialog::default());
                 }
-                if ui.button("Importar FEN…").clicked() {
+                if ui.button(tr.import_fen).clicked() {
                     self.dialogs.fen = Some(TextDialog::default());
                 }
                 ui.separator();
-                if ui.button("Salvar partida como PGN…  (Ctrl+S)").clicked() {
+                if ui.add(item(tr.save_pgn, Some(&SHORTCUT_SAVE))).clicked() {
                     self.save_pgn_dialog();
                 }
-                if ui.button("Copiar PGN").clicked() {
+                if ui.button(tr.copy_pgn).clicked() {
                     ui.ctx().copy_text(pgn::write_pgn(&self.game));
-                    self.status = Some("PGN copiado para a área de transferência.".into());
+                    self.status = Some(tr.pgn_copied.to_owned());
                 }
-                if ui.button("Copiar FEN").clicked() {
+                if ui.button(tr.copy_fen).clicked() {
                     ui.ctx()
                         .copy_text(ic_core::fen::to_fen(self.game.position(self.current)));
-                    self.status = Some("FEN copiada para a área de transferência.".into());
+                    self.status = Some(tr.fen_copied.to_owned());
                 }
                 ui.separator();
-                if ui.button("Sair").clicked() {
+                if ui.button(tr.quit).clicked() {
                     ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             });
-            ui.menu_button("Partida", |ui| {
-                if ui.button("Nova partida  (Ctrl+N)").clicked() {
+            ui.menu_button(tr.menu_game, |ui| {
+                if ui.add(item(tr.new_game, Some(&SHORTCUT_NEW))).clicked() {
                     self.new_game();
                 }
                 let has_db = !self.database.is_empty();
                 if ui
-                    .add_enabled(has_db, egui::Button::new("Lista de partidas…"))
+                    .add_enabled(has_db, egui::Button::new(tr.game_list))
                     .clicked()
                 {
                     self.dialogs.game_list_open = true;
                 }
             });
-            ui.menu_button("Tabuleiro", |ui| {
-                if ui.button("Girar tabuleiro").clicked() {
+            ui.menu_button(tr.menu_board, |ui| {
+                if ui.button(tr.flip_board).clicked() {
                     self.flip_board();
                 }
             });
-            ui.menu_button("Engine", |ui| {
+            ui.menu_button(tr.menu_engine, |ui| {
                 let label = if self.analysis_on {
-                    "Parar análise"
+                    tr.stop_analysis
                 } else {
-                    "Iniciar análise"
+                    tr.start_analysis
                 };
                 if ui.button(label).clicked() {
                     self.handle_engine_action(EngineAction::ToggleAnalysis, &ui.ctx().clone());
@@ -527,85 +556,84 @@ impl ImproveChessApp {
                 if ui
                     .add_enabled(
                         self.analyzer.is_some(),
-                        egui::Button::new("Encerrar engine"),
+                        egui::Button::new(tr.shutdown_engine),
                     )
                     .clicked()
                 {
                     self.stop_engine();
                 }
-                if ui.button("Configurar…").clicked() {
+                if ui.button(tr.configure_engine).clicked() {
                     self.dialogs.engine = Some(EngineDialog::from_config(&self.config));
                 }
+            });
+            ui.menu_button(tr.menu_settings, |ui| {
+                ui.menu_button(tr.language, |ui| {
+                    let mut lang = self.config.language;
+                    for l in Language::ALL {
+                        ui.radio_value(&mut lang, l, l.native_name());
+                    }
+                    self.set_language(lang);
+                });
             });
         });
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
+        let tr = self.tr();
+        let with_shortcut =
+            |hint: &str, s: &KeyboardShortcut| format!("{hint} ({})", ui.ctx().format_shortcut(s));
+        let open_hint = with_shortcut(tr.tb_open_hint, &SHORTCUT_OPEN);
+        let save_hint = with_shortcut(tr.tb_save_hint, &SHORTCUT_SAVE);
         ui.horizontal(|ui| {
-            if ui
-                .button("Abrir")
-                .on_hover_text("Abrir PGN (Ctrl+O)")
-                .clicked()
-            {
+            if ui.button(tr.tb_open).on_hover_text(open_hint).clicked() {
                 self.open_pgn_dialog();
             }
-            if ui.button("Colar PGN").clicked() {
+            if ui.button(tr.tb_paste_pgn).clicked() {
                 self.dialogs.pgn = Some(TextDialog::default());
             }
-            if ui
-                .button("FEN")
-                .on_hover_text("Importar posição FEN")
-                .clicked()
-            {
+            if ui.button("FEN").on_hover_text(tr.tb_fen_hint).clicked() {
                 self.dialogs.fen = Some(TextDialog::default());
             }
-            if ui
-                .button("Salvar")
-                .on_hover_text("Salvar PGN (Ctrl+S)")
-                .clicked()
-            {
+            if ui.button(tr.tb_save).on_hover_text(save_hint).clicked() {
                 self.save_pgn_dialog();
             }
             ui.separator();
-            if ui.button("Nova").clicked() {
+            if ui.button(tr.tb_new).clicked() {
                 self.new_game();
             }
-            if ui.button("Girar").clicked() {
+            if ui.button(tr.tb_flip).clicked() {
                 self.flip_board();
             }
             ui.separator();
-            if ui.button("|◀").on_hover_text("Início (Home)").clicked() {
+            if ui.button("|◀").on_hover_text(tr.hint_first_move).clicked() {
                 self.go_to(NodeId::ROOT);
             }
-            if ui.button("◀").on_hover_text("Lance anterior (←)").clicked() {
+            if ui.button("◀").on_hover_text(tr.hint_prev_move).clicked() {
                 self.back();
             }
-            if ui.button("▶").on_hover_text("Próximo lance (→)").clicked() {
+            if ui.button("▶").on_hover_text(tr.hint_next_move).clicked() {
                 self.forward();
             }
-            if ui.button("▶|").on_hover_text("Fim (End)").clicked() {
+            if ui.button("▶|").on_hover_text(tr.hint_last_move).clicked() {
                 self.go_to_end();
             }
             if !self.database.is_empty() {
                 ui.separator();
                 let i = self.game_index.unwrap_or(0);
                 if ui
-                    .add_enabled(i > 0, egui::Button::new("◀ Partida anterior"))
+                    .add_enabled(i > 0, egui::Button::new(tr.prev_game))
                     .clicked()
                 {
                     self.step_game(-1);
                 }
                 ui.label(format!("{}/{}", i + 1, self.database.len()));
                 if ui
-                    .add_enabled(
-                        i + 1 < self.database.len(),
-                        egui::Button::new("Próxima partida ▶"),
-                    )
+                    .add_enabled(i + 1 < self.database.len(), egui::Button::new(tr.next_game))
                     .clicked()
                 {
                     self.step_game(1);
                 }
-                if ui.button("☰ Lista").clicked() {
+                if ui.button(tr.tb_list).clicked() {
                     self.dialogs.game_list_open = true;
                 }
             }
@@ -621,9 +649,10 @@ impl ImproveChessApp {
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             let fen = ic_core::fen::to_fen(self.game.position(self.current));
+            let tr = self.tr();
             if ui
-                .small_button("Copiar")
-                .on_hover_text("Copiar FEN")
+                .small_button(tr.copy)
+                .on_hover_text(tr.copy_fen)
                 .clicked()
             {
                 ui.ctx().copy_text(fen.clone());
@@ -637,9 +666,10 @@ impl ImproveChessApp {
     }
 
     fn show_dialogs(&mut self, ctx: &egui::Context) {
+        let tr = self.tr();
         if let Some(d) = &mut self.dialogs.fen {
             let hint = ic_core::fen::STARTING_FEN;
-            match dialogs::text_window(ctx, "Importar FEN", hint, false, d) {
+            match dialogs::text_window(ctx, tr, "fen", tr.import_fen, hint, false, d) {
                 TextOutcome::Open => {}
                 TextOutcome::Cancelled => self.dialogs.fen = None,
                 TextOutcome::Confirmed(text) => match ic_import::fen::import_fen(&text) {
@@ -649,7 +679,7 @@ impl ImproveChessApp {
                         self.set_game(game);
                         self.dialogs.fen = None;
                     }
-                    Err(e) => d.error = Some(e.to_string()),
+                    Err(e) => d.error = Some(tr.import_error(&e)),
                 },
             }
         }
@@ -657,7 +687,9 @@ impl ImproveChessApp {
         if let Some(d) = &mut self.dialogs.pgn {
             match dialogs::text_window(
                 ctx,
-                "Colar PGN",
+                tr,
+                "pgn",
+                tr.paste_pgn,
                 "[Event \"...\"]\n\n1.e4 e5 2.Nf3 ...",
                 true,
                 d,
@@ -667,21 +699,30 @@ impl ImproveChessApp {
                 TextOutcome::Confirmed(text) => match pgn::read_pgn_str(&text) {
                     Ok(parsed) if !parsed.games.is_empty() => {
                         self.dialogs.pgn = None;
-                        self.apply_parsed(parsed, "PGN colado".into());
+                        self.apply_parsed(parsed, tr.pasted_pgn.into());
                     }
                     Ok(parsed) => {
-                        d.error = Some(parsed.errors.first().map_or_else(
-                            || "Nenhuma partida encontrada.".into(),
-                            ToString::to_string,
-                        ));
+                        d.error =
+                            Some(parsed.errors.first().map_or_else(
+                                || tr.no_games_found.to_owned(),
+                                |e| tr.import_error(e),
+                            ));
                     }
-                    Err(e) => d.error = Some(e.to_string()),
+                    Err(e) => d.error = Some(tr.import_error(&e)),
                 },
             }
         }
 
         if let Some(d) = &mut self.dialogs.comment {
-            match dialogs::text_window(ctx, "Comentário", "Texto do comentário", true, d) {
+            match dialogs::text_window(
+                ctx,
+                tr,
+                "comment",
+                tr.comment_title,
+                tr.comment_hint,
+                true,
+                d,
+            ) {
                 TextOutcome::Open => {}
                 TextOutcome::Cancelled => self.dialogs.comment = None,
                 TextOutcome::Confirmed(text) => {
@@ -697,8 +738,29 @@ impl ImproveChessApp {
             }
         }
 
+        self.show_engine_dialog(ctx);
+
+        if self.dialogs.game_list_open && !self.database.is_empty() {
+            let mut open = true;
+            if let Some(i) = game_list::window(
+                ctx,
+                tr,
+                &mut open,
+                &self.database_name,
+                &self.database,
+                self.game_index,
+                &mut self.list_filter,
+            ) {
+                self.select_game(i);
+            }
+            self.dialogs.game_list_open = open;
+        }
+    }
+
+    fn show_engine_dialog(&mut self, ctx: &egui::Context) {
+        let tr = self.tr();
         if let Some(d) = &mut self.dialogs.engine {
-            match dialogs::engine_window(ctx, d) {
+            match dialogs::engine_window(ctx, tr, d) {
                 EngineDialogOutcome::Open => {}
                 EngineDialogOutcome::Cancelled => self.dialogs.engine = None,
                 EngineDialogOutcome::Saved => {
@@ -717,21 +779,6 @@ impl ImproveChessApp {
                     }
                 }
             }
-        }
-
-        if self.dialogs.game_list_open && !self.database.is_empty() {
-            let mut open = true;
-            if let Some(i) = game_list::window(
-                ctx,
-                &mut open,
-                &self.database_name,
-                &self.database,
-                self.game_index,
-                &mut self.list_filter,
-            ) {
-                self.select_game(i);
-            }
-            self.dialogs.game_list_open = open;
         }
     }
 
@@ -775,11 +822,10 @@ impl eframe::App for ImproveChessApp {
                     .min_size(120.0)
                     .show(ui, |ui| {
                         ui.add_space(4.0);
-                        let action = engine_panel::show(
-                            ui,
-                            self.analyzer.as_ref(),
-                            self.engine_error.as_deref(),
-                        );
+                        let tr = self.tr();
+                        let error = self.engine_error.as_ref().map(|e| tr.engine_error(e));
+                        let action =
+                            engine_panel::show(ui, tr, self.analyzer.as_ref(), error.as_deref());
                         if let Some(a) = action {
                             self.handle_engine_action(a, &ctx);
                         }
@@ -791,7 +837,7 @@ impl eframe::App for ImproveChessApp {
                     let mut action = None;
                     egui::Panel::bottom("nag_bar").show(ui, |ui| {
                         ui.add_space(2.0);
-                        action = notation::toolbar(ui, &self.game, self.current);
+                        action = notation::toolbar(ui, self.tr(), &self.game, self.current);
                     });
                     let scroll = std::mem::take(&mut self.scroll_to_current);
                     if let Some(a) = notation::moves(ui, &self.game, self.current, scroll) {

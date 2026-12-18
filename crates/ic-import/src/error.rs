@@ -1,12 +1,15 @@
+//! Mensagens de `Display` em inglês (convenção Rust); a GUI traduz cada
+//! variante para o idioma escolhido (ver `crates/app/src/i18n`).
+
 use thiserror::Error;
 
 /// Erros de importação/exportação.
 #[derive(Debug, Error)]
 pub enum ImportError {
-    #[error("erro de E/S: {0}")]
+    #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 
-    #[error("partida {game}: {source}")]
+    #[error("game {game}: {source}")]
     Game {
         /// Índice (base 1) da partida dentro do arquivo.
         game: usize,
@@ -17,6 +20,6 @@ pub enum ImportError {
     #[error(transparent)]
     Core(#[from] ic_core::CoreError),
 
-    #[error("nenhuma partida encontrada")]
+    #[error("no games found")]
     Empty,
 }

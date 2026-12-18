@@ -61,6 +61,32 @@ improve-chess (app, GUI egui/eframe)
   `game_list`), que **não alteram o estado diretamente**: devolvem uma ação
   (`NotationAction`, `EngineAction`, `Option<Move>`) que o `app.rs` aplica.
   `config.rs` persiste a configuração em TOML no diretório do SO (`directories`).
+  `i18n/` tem os textos da interface nos três idiomas (ver abaixo).
+
+## Idiomas da interface (obrigatório)
+
+A interface **sempre** deve suportar os três idiomas: **inglês (padrão)**,
+**português do Brasil** e **espanhol**. O usuário escolhe em
+*Settings → Language*; a escolha fica em `config.toml` (`language = "en" | "pt-BR" | "es"`).
+
+- Nenhum texto visível ao usuário pode ficar fixo no código: todo texto vem de
+  `crate::i18n::Strings` (`self.tr()` no `app.rs`; os componentes de `ui/`
+  recebem `tr: &Strings`).
+- Para adicionar um texto: crie o campo em `crates/app/src/i18n/mod.rs` e
+  preencha-o em **`en.rs`, `pt_br.rs` e `es.rs`**. Faltar um idioma é erro de
+  compilação — nunca contorne isso (ex.: copiando o texto em inglês para os
+  outros arquivos sem traduzir).
+- Textos com valores (contagens, caminhos) são campos `fn(...) -> String`, para
+  cada idioma tratar plural e ordem das palavras.
+- Erros das bibliotecas (`CoreError`, `ImportError`, `EngineError`) têm
+  `Display` em inglês; para mostrar ao usuário, use `tr.core_error(..)`,
+  `tr.import_error(..)` ou `tr.engine_error(..)`. Ao criar uma variante de erro,
+  adicione a tradução correspondente.
+- Janelas com título traduzido precisam de um id fixo
+  (`.id(egui::Id::unique("..."))`), senão a posição se perde ao trocar de idioma.
+- Notação dos lances (SAN), símbolos de NAG e tags PGN não são traduzidos.
+- Ao mudar textos da interface, confira os três idiomas (ex.: com
+  `IC_SCREENSHOT`) para ver se nada estoura o layout.
 
 ## Convenções
 
@@ -71,11 +97,12 @@ improve-chess (app, GUI egui/eframe)
   `EngineError`), `anyhow` apenas no binário. Nada de `unwrap()`/`expect()` fora
   de testes, exceto invariantes documentadas.
 - Sem `unsafe` (`unsafe_code = "forbid"`).
-- Idiomas:
-  - textos da interface, `CLAUDE.md`, `todo-list.md`, doc comments e
-    comentários no código: **português**;
+- Idiomas do projeto:
+  - interface: inglês, português do Brasil e espanhol (ver seção acima);
+  - `CLAUDE.md`, `todo-list.md`, doc comments e comentários no código: **português**;
   - **`README.md` e mensagens de commit: inglês** (commits no imperativo,
     ex.: `Add promotion picker to the board`);
+  - mensagens de log (`tracing`) e `Display` dos erros: inglês;
   - identificadores no código: inglês.
 - Testes unitários no próprio módulo (`#[cfg(test)]`); testes de integração em
   `crates/<crate>/tests/`. Regras de xadrez e parsing ficam nos crates de

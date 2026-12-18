@@ -1,25 +1,28 @@
+//! Mensagens de `Display` em inglês (convenção Rust); a GUI traduz cada
+//! variante para o idioma escolhido (ver `crates/app/src/i18n`).
+
 use std::path::PathBuf;
 
 use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum EngineError {
-    #[error("não foi possível iniciar a engine em {path}: {source}")]
+    #[error("could not start engine at {path}: {source}", path = path.display())]
     Spawn {
         path: PathBuf,
         #[source]
         source: std::io::Error,
     },
 
-    #[error("falha de comunicação com a engine: {0}")]
+    #[error("engine communication failed: {0}")]
     Io(#[from] std::io::Error),
 
-    #[error("a engine não respondeu ao handshake UCI em {0:?}")]
+    #[error("engine did not answer the UCI handshake within {0:?}")]
     HandshakeTimeout(std::time::Duration),
 
-    #[error("a engine encerrou inesperadamente")]
+    #[error("engine terminated unexpectedly")]
     Terminated,
 
-    #[error("executável do Stockfish não encontrado")]
+    #[error("Stockfish executable not found")]
     NotFound,
 }

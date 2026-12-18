@@ -1,0 +1,135 @@
+//! English (default language).
+
+use super::Strings;
+
+pub const STRINGS: Strings = Strings {
+    menu_file: "File",
+    menu_game: "Game",
+    menu_board: "Board",
+    menu_engine: "Engine",
+    menu_settings: "Settings",
+    open_pgn: "Open PGN…",
+    paste_pgn: "Paste PGN…",
+    import_fen: "Import FEN…",
+    save_pgn: "Save game as PGN…",
+    copy_pgn: "Copy PGN",
+    copy_fen: "Copy FEN",
+    quit: "Quit",
+    new_game: "New game",
+    game_list: "Game list…",
+    flip_board: "Flip board",
+    start_analysis: "Start analysis",
+    stop_analysis: "Stop analysis",
+    shutdown_engine: "Shut down engine",
+    configure_engine: "Configure…",
+    language: "Language",
+
+    tb_open: "Open",
+    tb_open_hint: "Open PGN",
+    tb_paste_pgn: "Paste PGN",
+    tb_fen_hint: "Import FEN position",
+    tb_save: "Save",
+    tb_save_hint: "Save PGN",
+    tb_new: "New",
+    tb_flip: "Flip",
+    hint_first_move: "Start (Home)",
+    hint_prev_move: "Previous move (←)",
+    hint_next_move: "Next move (→)",
+    hint_last_move: "End (End)",
+    prev_game: "◀ Previous game",
+    next_game: "Next game ▶",
+    tb_list: "☰ List",
+
+    copy: "Copy",
+    pgn_copied: "PGN copied to the clipboard.",
+    fen_copied: "FEN copied to the clipboard.",
+    pasted_pgn: "Pasted PGN",
+    no_games_found: "No games found.",
+    games_loaded: |n| {
+        if n == 1 {
+            "1 game loaded.".to_owned()
+        } else {
+            format!("{n} games loaded.")
+        }
+    },
+    games_loaded_with_errors: |ok, failed| {
+        let games = if ok == 1 { "game" } else { "games" };
+        format!("{ok} {games} loaded, {failed} skipped because of errors.")
+    },
+    no_valid_games: |e| format!("No valid games: {e}"),
+    open_failed: |path, e| format!("Could not open {path}: {e}"),
+    game_saved: |path| format!("Game saved to {path}"),
+    save_failed: |e| format!("Could not save: {e}"),
+
+    ok: "OK",
+    cancel: "Cancel",
+    save: "Save",
+    comment_title: "Comment",
+    comment_hint: "Comment text",
+    save_game_title: "Save game",
+
+    engine_settings_title: "Engine settings",
+    executable: "Executable:",
+    executable_hint: "empty = detect automatically",
+    browse: "Browse…",
+    stockfish_executable: "Stockfish executable",
+    detected: "Detected:",
+    not_found_on_path: "Stockfish not found on the PATH",
+    engine: "Engine:",
+    identifying: "Identifying…",
+    version: "Version:",
+    not_reported: "not reported",
+    author: "Author:",
+    threads: "Threads:",
+    hash_mb: "Hash (MB):",
+    download_stockfish: "Download Stockfish",
+    probe_interrupted: "identification was interrupted",
+
+    analyze: "▶ Analyze",
+    stop: "■ Stop",
+    fewer_lines: "Fewer lines",
+    more_lines: "More lines",
+    line_count: |n| {
+        if n == 1 {
+            "1 line".to_owned()
+        } else {
+            format!("{n} lines")
+        }
+    },
+    depth: |d, sel| format!("Depth {d}/{sel}"),
+    click_analyze: "Click “Analyze” to start Stockfish.",
+
+    games_window: |name| format!("Games — {name}"),
+    filter: "Filter:",
+    game_count: |n| {
+        if n == 1 {
+            "1 game".to_owned()
+        } else {
+            format!("{n} games")
+        }
+    },
+    col_white: "White",
+    col_black: "Black",
+    col_result: "Result",
+    col_event: "Event",
+    col_date: "Date",
+    col_moves: "Moves",
+
+    comment_hint_button: "Comment after the move",
+    promote: "⬆ Promote",
+    promote_hint: "Promote variation",
+    delete: "✂ Delete",
+    delete_hint: "Delete from this move on",
+
+    err_invalid_fen: |d| format!("Invalid FEN: {d}"),
+    err_illegal_position: |d| format!("Illegal position: {d}"),
+    err_illegal_move: |mv, fen| format!("Illegal move '{mv}' in position {fen}"),
+    err_unknown_node: "Move not found in the game tree.",
+    err_io: |e| format!("Read/write error: {e}"),
+    err_in_game: |n, e| format!("Game {n}: {e}"),
+    err_engine_start: |path, e| format!("Could not start the engine at {path}: {e}"),
+    err_engine_io: |e| format!("Communication with the engine failed: {e}"),
+    err_engine_timeout: |s| format!("The engine did not answer the UCI handshake within {s}s."),
+    err_engine_terminated: "The engine terminated unexpectedly.",
+    err_engine_not_found: "Stockfish not found. Set the executable path.",
+};

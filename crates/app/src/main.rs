@@ -7,6 +7,7 @@ mod app;
 mod config;
 #[cfg(debug_assertions)]
 mod dev_screenshot;
+mod i18n;
 mod theme;
 mod ui;
 
@@ -36,5 +37,5 @@ fn main() -> Result<()> {
         options,
         Box::new(move |cc| Ok(Box::new(app::ImproveChessApp::new(cc, initial_file)))),
     )
-    .map_err(|e| anyhow::anyhow!("falha ao iniciar a interface: {e}"))
+    .map_err(|e| anyhow::anyhow!("failed to start the UI: {e}"))
 }

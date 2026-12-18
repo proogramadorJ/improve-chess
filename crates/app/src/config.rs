@@ -11,9 +11,13 @@ use directories::ProjectDirs;
 use ic_engine::AnalysisSettings;
 use serde::{Deserialize, Serialize};
 
+use crate::i18n::Language;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
+    /// Idioma da interface (padrão: inglês).
+    pub language: Language,
     /// Caminho do executável do Stockfish. `None` = detectar automaticamente.
     pub engine_path: Option<PathBuf>,
     pub engine_threads: u32,
@@ -28,6 +32,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         let a = AnalysisSettings::default();
         Self {
+            language: Language::default(),
             engine_path: None,
             engine_threads: a.threads,
             engine_hash_mb: a.hash_mb,
@@ -57,7 +62,7 @@ impl AppConfig {
     pub fn load(path: &Path) -> Self {
         match std::fs::read_to_string(path) {
             Ok(text) => toml::from_str(&text).unwrap_or_else(|e| {
-                tracing::warn!("configuração inválida em {}: {e}", path.display());
+                tracing::warn!("invalid config at {}: {e}", path.display());
                 Self::default()
             }),
             Err(_) => Self::default(),
@@ -66,10 +71,10 @@ impl AppConfig {
 
     pub fn save(&self, path: &Path) -> Result<()> {
         if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).with_context(|| format!("criando {}", dir.display()))?;
+            std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         }
         let text = toml::to_string_pretty(self)?;
-        std::fs::write(path, text).with_context(|| format!("gravando {}", path.display()))
+        std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
     }
 }
 

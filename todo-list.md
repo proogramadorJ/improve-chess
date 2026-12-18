@@ -60,7 +60,8 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [ ] Editor de cabeçalhos da partida
 - [ ] Notação em português (R, D, T, B, C) como opção
 - [ ] Painel de abertura (nome ECO a partir da posição)
-- [ ] Internacionalização (pt-BR / en)
+- [x] Internacionalização: inglês (padrão), português do Brasil e espanhol, em *Settings → Language*
+- [ ] Detectar o idioma do sistema na primeira execução
 
 ### Engine (`ic-engine`) — Stockfish / UCI
 - [x] Parser do protocolo UCI (`info`, `bestmove`, `id`, `option`...)

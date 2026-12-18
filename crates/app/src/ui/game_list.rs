@@ -3,9 +3,12 @@
 use egui::RichText;
 use ic_core::Game;
 
+use crate::i18n::Strings;
+
 /// Mostra a janela com a lista de partidas. Retorna o índice escolhido.
 pub fn window(
     ctx: &egui::Context,
+    tr: &Strings,
     open: &mut bool,
     title: &str,
     games: &[Game],
@@ -13,14 +16,15 @@ pub fn window(
     filter: &mut String,
 ) -> Option<usize> {
     let mut chosen = None;
-    egui::Window::new(format!("Partidas — {title}"))
+    egui::Window::new((tr.games_window)(title))
+        .id(egui::Id::unique("game_list_window"))
         .open(open)
         .default_size([720.0, 420.0])
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Filtrar:");
+                ui.label(tr.filter);
                 ui.text_edit_singleline(filter);
-                ui.weak(format!("{} partida(s)", games.len()));
+                ui.weak((tr.game_count)(games.len()));
             });
             ui.separator();
             let needle = filter.to_lowercase();
@@ -34,12 +38,12 @@ pub fn window(
                         .show(ui, |ui| {
                             for h in [
                                 "#",
-                                "Brancas",
-                                "Pretas",
-                                "Resultado",
-                                "Evento",
-                                "Data",
-                                "Lances",
+                                tr.col_white,
+                                tr.col_black,
+                                tr.col_result,
+                                tr.col_event,
+                                tr.col_date,
+                                tr.col_moves,
                             ] {
                                 ui.label(RichText::new(h).strong());
                             }

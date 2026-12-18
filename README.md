@@ -6,7 +6,8 @@ interface is inspired by ChessBase Reader, in a simpler form.
 
 Runs on **Linux, Windows and macOS**.
 
-> The user interface is currently in Brazilian Portuguese.
+The interface is available in **English** (default), **Brazilian Portuguese**
+and **Spanish** — choose it in *Settings → Language*.
 
 ## Current features
 
@@ -25,13 +26,13 @@ See the full roadmap (in Portuguese) in [`todo-list.md`](todo-list.md).
 - Rust 1.97 or newer (`rustup update`)
 - [Stockfish](https://stockfishchess.org/download/) installed. The app looks for
   it on the `PATH`, in common install locations and in an `engines/` folder next
-  to the executable; you can also set the path in *Engine → Configurar*.
+  to the executable; you can also set the path in *Engine → Configure…*.
 
   | System | Suggested install |
   |---|---|
   | Linux | `sudo apt install stockfish` (or the binary from the website) |
   | macOS | `brew install stockfish` |
-  | Windows | download the `.exe` from the website and set its path in *Engine → Configurar* |
+  | Windows | download the `.exe` from the website and set its path in *Engine → Configure…* |
 
 ## Running
 

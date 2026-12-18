@@ -1,17 +1,20 @@
+//! Mensagens de `Display` em inglês (convenção Rust); a GUI traduz cada
+//! variante para o idioma escolhido (ver `crates/app/src/i18n`).
+
 use thiserror::Error;
 
 /// Erros do modelo de domínio.
 #[derive(Debug, Error)]
 pub enum CoreError {
-    #[error("FEN inválida: {0}")]
+    #[error("invalid FEN: {0}")]
     InvalidFen(String),
 
-    #[error("posição ilegal: {0}")]
+    #[error("illegal position: {0}")]
     IllegalPosition(String),
 
-    #[error("lance ilegal '{mv}' na posição {fen}")]
+    #[error("illegal move '{mv}' in position {fen}")]
     IllegalMove { mv: String, fen: String },
 
-    #[error("nó inexistente na árvore de lances: {0:?}")]
+    #[error("unknown node in move tree: {0:?}")]
     UnknownNode(crate::NodeId),
 }

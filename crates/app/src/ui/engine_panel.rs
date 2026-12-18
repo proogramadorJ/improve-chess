@@ -4,6 +4,8 @@ use std::fmt::Write as _;
 
 use egui::RichText;
 use ic_engine::{AnalysisLine, Analyzer};
+
+use crate::i18n::Strings;
 use shakmaty::{Chess, Position};
 
 /// Ação solicitada no painel da engine.
@@ -51,6 +53,7 @@ fn format_nps(nps: u64) -> String {
 
 pub fn show(
     ui: &mut egui::Ui,
+    tr: &Strings,
     analyzer: Option<&Analyzer>,
     engine_error: Option<&str>,
 ) -> Option<EngineAction> {
@@ -60,11 +63,7 @@ pub fn show(
     ui.horizontal(|ui| {
         let name = analyzer.map_or("Stockfish", Analyzer::engine_name);
         ui.label(RichText::new(name).strong());
-        let toggle = if searching {
-            "■ Parar"
-        } else {
-            "▶ Analisar"
-        };
+        let toggle = if searching { tr.stop } else { tr.analyze };
         if ui.button(toggle).clicked() {
             action = Some(EngineAction::ToggleAnalysis);
         }
@@ -72,15 +71,15 @@ pub fn show(
             let pv = a.settings().multipv;
             if ui
                 .add_enabled(pv > 1, egui::Button::new("−"))
-                .on_hover_text("Menos linhas")
+                .on_hover_text(tr.fewer_lines)
                 .clicked()
             {
                 action = Some(EngineAction::FewerLines);
             }
-            ui.label(format!("{pv} linha(s)"));
+            ui.label((tr.line_count)(pv));
             if ui
                 .add_enabled(pv < 10, egui::Button::new("+"))
-                .on_hover_text("Mais linhas")
+                .on_hover_text(tr.more_lines)
                 .clicked()
             {
                 action = Some(EngineAction::MoreLines);
@@ -88,7 +87,7 @@ pub fn show(
             ui.label(format!("{} CPUs", a.settings().threads));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("⚙").on_hover_text("Configurar engine").clicked() {
+            if ui.button("⚙").on_hover_text(tr.configure_engine).clicked() {
                 action = Some(EngineAction::OpenSettings);
             }
         });
@@ -100,7 +99,7 @@ pub fn show(
 
     let Some(analyzer) = analyzer else {
         if engine_error.is_none() {
-            ui.weak("Clique em “Analisar” para iniciar o Stockfish.");
+            ui.weak(tr.click_analyze);
         }
         return action;
     };
@@ -110,11 +109,7 @@ pub fn show(
         ui.horizontal(|ui| {
             ui.label(RichText::new(best.score.to_string()).strong().size(16.0));
             ui.separator();
-            ui.label(format!(
-                "Prof. {}/{}",
-                best.depth,
-                best.seldepth.unwrap_or(best.depth)
-            ));
+            ui.label((tr.depth)(best.depth, best.seldepth.unwrap_or(best.depth)));
             if let Some(nps) = best.nps {
                 ui.separator();
                 ui.label(format_nps(nps));
