@@ -24,6 +24,8 @@ and **Spanish** — choose it in *Settings → Language*.
 - *Settings → My accounts*: your Chess.com/Lichess usernames and the names you
   use in PGN files. Your games are recognized in any game list (win/draw/loss
   column, score, "Only my games") and shown from your side of the board
+- Opening column and opening filter in the game list (from the `ECO`,
+  `Opening` and Chess.com `ECOUrl` tags), grouped by family
 - Engine settings window showing the detected engine's name, version and author
 
 See the full roadmap (in Portuguese) in [`todo-list.md`](todo-list.md).

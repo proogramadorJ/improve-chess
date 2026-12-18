@@ -55,7 +55,9 @@ improve-chess (app, GUI egui/eframe)
   `annotation` separa comandos PGN (`[%clk ...]`) do texto do comentário
   (ficam em `MoveNode::commands` e voltam ao salvar); `player::PlayerProfile`
   reconhece as partidas do usuário (contas por plataforma, deduzida de `Site`;
-  nomes de PGN comparados sem ordem/pontuação).
+  nomes de PGN comparados sem ordem/pontuação). `opening::Opening` lê a
+  abertura das tags (`Opening` do Lichess, nome extraído de `ECOUrl` do
+  Chess.com, `ECO`) e `opening::family` agrupa as variantes.
 - **`ic-import`** — `pgn::read_pgn` (visitor do `pgn-reader`, tolera partidas
   inválidas e devolve os erros em `ParsedGames::errors`), `pgn::write_pgn`,
   `fen::import_fen`, o trait `source::GameSource` (síncrono, com callback de

@@ -13,11 +13,13 @@ pub mod fen;
 pub mod game;
 pub mod headers;
 pub mod nag;
+pub mod opening;
 pub mod player;
 
 pub use error::CoreError;
 pub use game::{Game, MoveNode, NodeId};
 pub use headers::Headers;
 pub use nag::Nag;
+pub use opening::Opening;
 pub use player::{Outcome, Platform, PlayerProfile};
 pub use shakmaty;

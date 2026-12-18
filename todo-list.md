@@ -97,6 +97,8 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [x] Implementação para o **Chess.com** (API pública de arquivos mensais)
 - [x] Filtros: período e ritmo (bullet/blitz/rápida/diária)
 - [ ] Filtros: cor e resultado
+- [x] Lista de partidas: coluna e filtro por abertura (família), a partir das tags `ECO`/`Opening`/`ECOUrl`
+- [ ] Base de aberturas embutida: reconhecer a abertura pelos lances (análise livre, PGN sem tags)
 - [x] Buscas em thread separada com cancelamento e indicador de progresso
 - [x] *Configurações → Minhas contas*: usuários do Chess.com/Lichess e nomes em PGN
 - [x] Partidas do usuário reconhecidas: coluna "Você", placar, filtro "Só minhas partidas"
