@@ -1,0 +1,223 @@
+//! Janela "Importar do Chess.com".
+
+use ic_import::source::{FetchProgress, TimeClass, UserGamesQuery};
+
+use crate::i18n::Strings;
+
+/// Períodos oferecidos (em meses; `None` = todas as partidas).
+const PERIODS: [Option<usize>; 5] = [Some(1), Some(3), Some(6), Some(12), None];
+
+/// Estado da janela.
+#[derive(Debug)]
+pub struct ChessComDialog {
+    pub username: String,
+    pub months: Option<usize>,
+    /// Ritmos marcados, na ordem de [`TimeClass::ALL`].
+    pub classes: [bool; 4],
+    pub error: Option<String>,
+}
+
+impl ChessComDialog {
+    pub fn new(username: Option<&str>) -> Self {
+        Self {
+            username: username.unwrap_or_default().to_owned(),
+            months: Some(3),
+            classes: [true; 4],
+            error: None,
+        }
+    }
+
+    pub fn query(&self) -> UserGamesQuery {
+        let all = self.classes.iter().all(|c| *c);
+        UserGamesQuery {
+            username: self.username.trim().to_owned(),
+            months: self.months,
+            time_classes: if all {
+                Vec::new()
+            } else {
+                TimeClass::ALL
+                    .into_iter()
+                    .zip(self.classes)
+                    .filter_map(|(c, on)| on.then_some(c))
+                    .collect()
+            },
+        }
+    }
+}
+
+/// O que o usuário pediu na janela.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChessComAction {
+    Start,
+    Cancel,
+    Close,
+    AddAccount,
+}
+
+fn period_label(tr: &Strings, months: Option<usize>) -> String {
+    match months {
+        Some(1) => tr.period_last_month.to_owned(),
+        Some(n) => (tr.period_months)(n),
+        None => tr.period_all.to_owned(),
+    }
+}
+
+/// Situação da importação, para a janela.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportStatus {
+    Idle,
+    /// Em andamento; `None` até a lista de meses chegar.
+    Running(Option<FetchProgress>),
+}
+
+/// Mostra a janela.
+pub fn window(
+    ctx: &egui::Context,
+    tr: &Strings,
+    dialog: &mut ChessComDialog,
+    accounts: &[String],
+    status: ImportStatus,
+) -> Option<ChessComAction> {
+    let mut action = None;
+    let mut open = true;
+    let running = matches!(status, ImportStatus::Running(_));
+    egui::Window::new(tr.chess_com_title)
+        .id(egui::Id::unique("chess_com_import"))
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(380.0)
+        .show(ctx, |ui| {
+            ui.add_enabled_ui(!running, |ui| {
+                if form(ui, tr, dialog, accounts) {
+                    action = Some(ChessComAction::Start);
+                }
+            });
+            let user = dialog.username.trim();
+            let known = accounts.iter().any(|a| a.eq_ignore_ascii_case(user));
+            if !running && !user.is_empty() && !known && ui.link(tr.add_to_my_accounts).clicked() {
+                action = Some(ChessComAction::AddAccount);
+            }
+            if let Some(err) = &dialog.error {
+                ui.colored_label(ui.visuals().error_fg_color, err);
+            }
+            ui.separator();
+            if let Some(a) = footer(ui, tr, dialog, status) {
+                action = Some(a);
+            }
+        });
+    if !open {
+        action = Some(if running {
+            ChessComAction::Cancel
+        } else {
+            ChessComAction::Close
+        });
+    }
+    action
+}
+
+/// Campos do formulário. Retorna `true` se o usuário apertou Enter no nome.
+fn form(ui: &mut egui::Ui, tr: &Strings, dialog: &mut ChessComDialog, accounts: &[String]) -> bool {
+    let mut submit = false;
+    egui::Grid::new("chess_com_form")
+        .num_columns(2)
+        .spacing([12.0, 8.0])
+        .show(ui, |ui| {
+            ui.label(tr.username);
+            ui.horizontal(|ui| {
+                let edit =
+                    ui.add(egui::TextEdit::singleline(&mut dialog.username).desired_width(180.0));
+                submit = edit.lost_focus()
+                    && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                    && !dialog.username.trim().is_empty();
+                if !accounts.is_empty() {
+                    ui.menu_button("▼", |ui| {
+                        for a in accounts {
+                            if ui.button(a).clicked() {
+                                dialog.username.clone_from(a);
+                                ui.close();
+                            }
+                        }
+                    })
+                    .response
+                    .on_hover_text(tr.my_accounts_hint);
+                }
+            });
+            ui.end_row();
+
+            ui.label(tr.period);
+            egui::ComboBox::from_id_salt("chess_com_period")
+                .selected_text(period_label(tr, dialog.months))
+                .show_ui(ui, |ui| {
+                    for p in PERIODS {
+                        ui.selectable_value(&mut dialog.months, p, period_label(tr, p));
+                    }
+                });
+            ui.end_row();
+
+            ui.label(tr.time_control);
+            ui.horizontal(|ui| {
+                for (class, on) in TimeClass::ALL.into_iter().zip(&mut dialog.classes) {
+                    ui.checkbox(on, tr.time_class(class));
+                }
+            });
+            ui.end_row();
+        });
+    submit
+}
+
+/// Botões (ou barra de progresso, durante a importação).
+fn footer(
+    ui: &mut egui::Ui,
+    tr: &Strings,
+    dialog: &ChessComDialog,
+    status: ImportStatus,
+) -> Option<ChessComAction> {
+    let mut action = None;
+    match status {
+        ImportStatus::Running(p) => {
+            let (fraction, text) = match p {
+                Some(p) if p.total > 0 => {
+                    #[expect(clippy::cast_precision_loss, reason = "apenas exibição")]
+                    let f = p.done as f32 / p.total as f32;
+                    (f, (tr.import_progress)(p.done, p.total, p.games))
+                }
+                _ => (0.0, tr.import_connecting.to_owned()),
+            };
+            ui.add(egui::ProgressBar::new(fraction).text(text).animate(true));
+            if ui.button(tr.cancel).clicked() {
+                action = Some(ChessComAction::Cancel);
+            }
+        }
+        ImportStatus::Idle => {
+            ui.horizontal(|ui| {
+                let can_start =
+                    !dialog.username.trim().is_empty() && dialog.classes.iter().any(|c| *c);
+                if ui
+                    .add_enabled(can_start, egui::Button::new(tr.import))
+                    .clicked()
+                {
+                    action = Some(ChessComAction::Start);
+                }
+                if ui.button(tr.close).clicked() {
+                    action = Some(ChessComAction::Close);
+                }
+            });
+        }
+    }
+    action
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn query_omits_filter_when_all_classes_are_checked() {
+        let mut d = ChessComDialog::new(Some(" pedro "));
+        assert_eq!(d.query().username, "pedro");
+        assert_eq!(d.query().time_classes.len(), 0);
+        d.classes = [false, true, true, false];
+        assert_eq!(d.query().time_classes, [TimeClass::Blitz, TimeClass::Rapid]);
+    }
+}

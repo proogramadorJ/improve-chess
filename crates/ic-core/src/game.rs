@@ -36,6 +36,9 @@ pub struct MoveNode {
     pub comment: Option<String>,
     /// Comentário exibido *antes* do lance (comum no início de variantes).
     pub starting_comment: Option<String>,
+    /// Comandos PGN do comentário, sem colchetes (ex.: `%clk 0:03:00`);
+    /// ver [`crate::annotation`].
+    pub commands: Vec<String>,
 }
 
 impl MoveNode {
@@ -57,6 +60,11 @@ impl MoveNode {
 
     pub fn position(&self) -> &Chess {
         &self.position
+    }
+
+    /// Tempo restante no relógio após o lance, em décimos de segundo.
+    pub fn clock_tenths(&self) -> Option<u64> {
+        crate::annotation::clock_tenths(&self.commands)
     }
 
     pub fn ply(&self) -> u32 {
@@ -119,6 +127,7 @@ impl Game {
             nags: Vec::new(),
             comment: None,
             starting_comment: None,
+            commands: Vec::new(),
         };
         let mut game = Self {
             headers: Headers::default(),
@@ -220,6 +229,7 @@ impl Game {
             nags: Vec::new(),
             comment: None,
             starting_comment: None,
+            commands: Vec::new(),
         });
         self.nodes[parent.0].children.push(id);
         Ok(id)

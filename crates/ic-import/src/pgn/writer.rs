@@ -77,9 +77,23 @@ fn write_move(game: &Game, id: NodeId, force_number: bool, tokens: &mut Vec<Stri
         tokens.push(san.to_owned());
     }
     tokens.extend(node.nags.iter().map(|n| format!("${}", n.0)));
-    if let Some(c) = &node.comment {
-        push_comment(tokens, c);
+    if let Some(c) = full_comment(game, id) {
+        push_comment(tokens, &c);
     }
+}
+
+/// Comentário após o lance, com os comandos (`[%clk ...]`) na frente.
+fn full_comment(game: &Game, id: NodeId) -> Option<String> {
+    let node = game.node(id);
+    let mut parts: Vec<String> = node.commands.iter().map(|c| format!("[{c}]")).collect();
+    parts.extend(node.comment.clone());
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// `true` se o lance é seguido de um comentário (exige repetir o número depois).
+fn has_comment(game: &Game, id: NodeId) -> bool {
+    let node = game.node(id);
+    node.comment.is_some() || !node.commands.is_empty()
 }
 
 /// Escreve a continuação a partir de `parent`, incluindo as variantes.
@@ -91,12 +105,12 @@ fn write_line(game: &Game, parent: NodeId, mut force_number: bool, tokens: &mut 
             break;
         };
         write_move(game, main, force_number, tokens);
-        force_number = game.node(main).comment.is_some();
+        force_number = has_comment(game, main);
 
         for &var in variations {
             tokens.push("(".to_owned());
             write_move(game, var, true, tokens);
-            write_line(game, var, game.node(var).comment.is_some(), tokens);
+            write_line(game, var, has_comment(game, var), tokens);
             tokens.push(")".to_owned());
             force_number = true;
         }

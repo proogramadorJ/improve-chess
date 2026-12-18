@@ -10,6 +10,10 @@ shakmaty.workspace = true
 pgn-reader.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ureq.workspace = true
+rustls.workspace = true
 
 [lints]
 workspace = true

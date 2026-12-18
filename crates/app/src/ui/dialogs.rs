@@ -14,6 +14,9 @@ pub struct Dialogs {
     pub comment: Option<TextDialog>,
     pub engine: Option<EngineDialog>,
     pub game_list_open: bool,
+    pub chess_com: Option<super::online_import::ChessComDialog>,
+    pub accounts_open: bool,
+    pub accounts: super::accounts::AccountsDialog,
 }
 
 #[derive(Debug, Default)]

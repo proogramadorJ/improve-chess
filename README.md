@@ -19,6 +19,11 @@ and **Spanish** — choose it in *Settings → Language*.
 - Continuous Stockfish analysis (MultiPV, evaluation, depth, best-move arrow)
 - Click a move in an engine line to add that line to the game as a variation
 - Evaluation bar next to the board (show/hide in *Board → Show evaluation bar*)
+- Import games from Chess.com (public API): pick a period and time controls,
+  with progress and cancel (*File → Import from Chess.com…*)
+- *Settings → My accounts*: your Chess.com/Lichess usernames and the names you
+  use in PGN files. Your games are recognized in any game list (win/draw/loss
+  column, score, "Only my games") and shown from your side of the board
 - Engine settings window showing the detected engine's name, version and author
 
 See the full roadmap (in Portuguese) in [`todo-list.md`](todo-list.md).

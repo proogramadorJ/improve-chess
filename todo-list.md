@@ -25,7 +25,8 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [x] Promover variante e excluir a partir de um lance
 - [ ] Desfazer/refazer edições
 - [ ] Anotações gráficas (setas e casas coloridas — `[%csl]`/`[%cal]`)
-- [ ] Relógio por lance (`[%clk]`) e avaliação salva (`[%eval]`)
+- [x] Comandos `[%clk]`/`[%eval]` separados do comentário e preservados ao salvar
+- [ ] Exibir o relógio por lance na notação/tabuleiro
 - [ ] Suporte a Chess960 na interface
 
 ### Importação / exportação (`ic-import`)
@@ -93,9 +94,13 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 
 ## Fase 3 — Importação online
 - [ ] Trait `GameSource` implementado para o **Lichess** (API pública, PGN por usuário)
-- [ ] Implementação para o **Chess.com** (API pública de arquivos mensais)
-- [ ] Filtros: período, ritmo (bullet/blitz/rápida/clássica), cor, resultado
-- [ ] Buscas em thread separada com cancelamento e indicador de progresso
+- [x] Implementação para o **Chess.com** (API pública de arquivos mensais)
+- [x] Filtros: período e ritmo (bullet/blitz/rápida/diária)
+- [ ] Filtros: cor e resultado
+- [x] Buscas em thread separada com cancelamento e indicador de progresso
+- [x] *Configurações → Minhas contas*: usuários do Chess.com/Lichess e nomes em PGN
+- [x] Partidas do usuário reconhecidas: coluna "Você", placar, filtro "Só minhas partidas"
+  e tabuleiro do lado dele
 - [ ] Cache local das partidas baixadas
 - [ ] Token do Lichess opcional (armazenado no cofre do SO, nunca em texto puro)
 

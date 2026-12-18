@@ -3,8 +3,13 @@
 //! `IC_SCREENSHOT=/caminho/saida.ppm cargo run -- partida.pgn` abre o app,
 //! aguarda alguns frames, grava a janela em PPM e fecha. Útil para revisar a
 //! interface em ambientes sem ferramenta de captura (ex.: Wayland, CI).
+//! `IC_SCREENSHOT_WAIT=5` espera também 5 segundos (ex.: importação pela rede).
 
-use std::{io::Write as _, path::PathBuf};
+use std::{
+    io::Write as _,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 /// Frames a aguardar antes de capturar (layout e fontes estabilizados).
 const WARMUP_FRAMES: u32 = 30;
@@ -14,6 +19,7 @@ pub struct DevScreenshot {
     path: PathBuf,
     frames: u32,
     requested: bool,
+    not_before: Instant,
 }
 
 impl DevScreenshot {
@@ -22,13 +28,20 @@ impl DevScreenshot {
             path: PathBuf::from(p),
             frames: 0,
             requested: false,
+            not_before: Instant::now()
+                + Duration::from_secs(
+                    std::env::var("IC_SCREENSHOT_WAIT")
+                        .ok()
+                        .and_then(|s| s.parse().ok())
+                        .unwrap_or(0),
+                ),
         })
     }
 
     pub fn tick(&mut self, ctx: &egui::Context) {
         self.frames += 1;
         ctx.request_repaint();
-        if self.requested || self.frames < WARMUP_FRAMES {
+        if self.requested || self.frames < WARMUP_FRAMES || Instant::now() < self.not_before {
             return;
         }
         self.requested = true;

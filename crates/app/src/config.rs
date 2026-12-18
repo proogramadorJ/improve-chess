@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use directories::ProjectDirs;
+use ic_core::PlayerProfile;
 use ic_engine::AnalysisSettings;
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +29,10 @@ pub struct AppConfig {
     pub show_eval_bar: bool,
     /// Último diretório usado em diálogos de arquivo.
     pub last_dir: Option<PathBuf>,
+    /// Contas e nomes do usuário, para reconhecer as partidas dele.
+    pub profile: PlayerProfile,
+    /// Gira o tabuleiro para o lado do usuário ao abrir uma partida dele.
+    pub orient_to_me: bool,
 }
 
 impl Default for AppConfig {
@@ -42,6 +47,8 @@ impl Default for AppConfig {
             board_flipped: false,
             show_eval_bar: true,
             last_dir: None,
+            profile: PlayerProfile::default(),
+            orient_to_me: true,
         }
     }
 }
@@ -94,6 +101,18 @@ mod tests {
         let text = toml::to_string_pretty(&cfg).unwrap();
         let back: AppConfig = toml::from_str(&text).unwrap();
         assert_eq!(back.engine_path, cfg.engine_path);
+    }
+
+    #[test]
+    fn profile_roundtrip() {
+        let mut cfg = AppConfig::default();
+        cfg.profile.chess_com.push("PedroXadrez".into());
+        cfg.profile.names.push("Silva, Pedro".into());
+        let text = toml::to_string_pretty(&cfg).unwrap();
+        assert!(text.contains("[profile]"), "{text}");
+        let back: AppConfig = toml::from_str(&text).unwrap();
+        assert_eq!(back.profile, cfg.profile);
+        assert!(back.orient_to_me);
     }
 
     #[test]

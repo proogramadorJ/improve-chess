@@ -167,7 +167,13 @@ impl Visitor for GameBuilder {
         } else if mt.current == NodeId::ROOT {
             append(&mut mt.game.game_comment, text);
         } else {
-            append(&mut mt.game.node_mut(mt.current).comment, text);
+            // `[%clk ...]` e afins ficam no nó, fora do texto exibido.
+            let (text, commands) = ic_core::annotation::split_commands(&text);
+            let node = mt.game.node_mut(mt.current);
+            node.commands.extend(commands);
+            if !text.is_empty() {
+                append(&mut node.comment, text);
+            }
         }
         ControlFlow::Continue(())
     }
@@ -226,6 +232,25 @@ mod tests {
 (16...Qxe4 {perde para} 17.Bxe4) 17.Nf6+ gxf6 18.exf6 Rg8 19.Rad1 Qxf3
 20.Rxe7+ Nxe7 21.Qxd7+ Kxd7 22.Bf5+ Ke8 23.Bd7+ Kf8 24.Bxe7# 1-0
 "#;
+
+    #[test]
+    fn clock_commands_are_split_from_comments_and_written_back() {
+        let pgn = "[Site \"Chess.com\"]\n\n1. e4 {[%clk 0:03:00]} 1... e5 {[%clk 0:02:59.5] Simétrico} 2. Nf3 *";
+        let parsed = read_pgn_str(pgn).unwrap();
+        let game = &parsed.games[0];
+        let main = game.mainline();
+        assert_eq!(game.node(main[0]).comment, None);
+        assert_eq!(game.node(main[0]).clock_tenths(), Some(1800));
+        assert_eq!(game.node(main[1]).comment.as_deref(), Some("Simétrico"));
+        assert_eq!(game.node(main[1]).clock_tenths(), Some(1795));
+        assert_eq!(game.node(main[2]).clock_tenths(), None);
+
+        let out = crate::pgn::write_pgn(game);
+        assert!(
+            out.contains("1.e4 {[%clk 0:03:00]} 1...e5 {[%clk 0:02:59.5] Simétrico} 2.Nf3"),
+            "{out}"
+        );
+    }
 
     #[test]
     fn reads_headers_moves_comments_and_variations() {

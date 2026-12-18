@@ -24,14 +24,17 @@ use shakmaty::{Move, uci::UciMove};
 use crate::{
     config::AppConfig,
     i18n::{Language, Strings},
+    online::ImportJob,
     theme,
     ui::{
+        accounts,
         board::{self, Arrow, BoardState},
         dialogs::{self, Dialogs, EngineDialog, EngineDialogOutcome, TextDialog, TextOutcome},
         engine_panel::{self, EngineAction},
         eval_bar::{self, Evaluation},
-        game_list,
+        game_list::{self, GameListState},
         notation::{self, NotationAction},
+        online_import::{self, ChessComAction, ChessComDialog, ImportStatus},
     },
 };
 
@@ -48,7 +51,9 @@ pub struct ImproveChessApp {
     database: Vec<Game>,
     database_name: String,
     game_index: Option<usize>,
-    list_filter: String,
+    list: GameListState,
+    /// Importação online em andamento.
+    import_job: Option<ImportJob>,
 
     game: Game,
     current: NodeId,
@@ -84,7 +89,8 @@ impl ImproveChessApp {
             database: Vec::new(),
             database_name: String::new(),
             game_index: None,
-            list_filter: String::new(),
+            list: GameListState::default(),
+            import_job: None,
             game: Game::new(),
             current: NodeId::ROOT,
             scroll_to_current: false,
@@ -112,6 +118,19 @@ impl ImproveChessApp {
                 }
             }
             Ok("analysis") => app.handle_engine_action(EngineAction::ToggleAnalysis, &cc.egui_ctx),
+            Ok("accounts") => app.dialogs.accounts_open = true,
+            Ok("chess_com") => {
+                app.open_chess_com_dialog();
+                // `IC_DEV_USER=nome` já inicia a importação do último mês.
+                if let (Ok(user), Some(d)) =
+                    (std::env::var("IC_DEV_USER"), &mut app.dialogs.chess_com)
+                {
+                    d.username = user;
+                    d.months = Some(1);
+                    app.import_job = Some(ImportJob::chess_com(d.query(), cc.egui_ctx.clone()));
+                }
+            }
+            Ok("game_list") => app.dialogs.game_list_open = true,
             _ => {}
         }
         // Desenvolvimento: `IC_DEV_PLY=n` avança n lances na linha principal.
@@ -147,6 +166,12 @@ impl ImproveChessApp {
         self.current = NodeId::ROOT;
         self.scroll_to_current = true;
         self.board.clear_selection();
+        // Partida do usuário: mostra do lado dele (sem mudar a preferência salva).
+        if self.config.orient_to_me
+            && let Some(side) = self.config.profile.side(&self.game.headers)
+        {
+            self.board.flipped = side == shakmaty::Color::Black;
+        }
     }
 
     fn go_to(&mut self, id: NodeId) {
@@ -221,18 +246,29 @@ impl ImproveChessApp {
     // ----------------------------------------------------------- importação
 
     fn apply_parsed(&mut self, parsed: ParsedGames, name: String) {
-        let ok = parsed.games.len();
         let failed = parsed.errors.len();
+        self.load_database(parsed.games, failed, name, parsed.errors.first());
+    }
+
+    /// Substitui o banco carregado. `first_error` explica o fracasso se não houver partidas.
+    fn load_database(
+        &mut self,
+        games: Vec<Game>,
+        failed: usize,
+        name: String,
+        first_error: Option<&ic_import::ImportError>,
+    ) {
+        let ok = games.len();
         if ok == 0 {
             let tr = self.tr();
-            self.status = Some(match parsed.errors.first() {
+            self.status = Some(match first_error {
                 Some(e) => (tr.no_valid_games)(&tr.import_error(e)),
                 None => tr.no_games_found.to_owned(),
             });
             return;
         }
         self.store_current_game();
-        self.database = parsed.games;
+        self.database = games;
         self.database_name = name;
         self.game_index = None;
         self.select_game(0);
@@ -266,6 +302,80 @@ impl ImproveChessApp {
                 let msg = (tr.open_failed)(&path.display().to_string(), &tr.import_error(&e));
                 self.status = Some(msg);
             }
+        }
+    }
+
+    // -------------------------------------------------- importação online
+
+    fn open_chess_com_dialog(&mut self) {
+        if self.dialogs.chess_com.is_none() {
+            let first = self.config.profile.chess_com.first().map(String::as_str);
+            self.dialogs.chess_com = Some(ChessComDialog::new(first));
+        }
+    }
+
+    fn poll_import(&mut self) {
+        let Some(job) = &mut self.import_job else {
+            return;
+        };
+        let Some(result) = job.poll() else {
+            return;
+        };
+        let username = job.username.clone();
+        self.import_job = None;
+        let tr = self.tr();
+        match result {
+            Ok(fetched) if fetched.games.is_empty() => {
+                if let Some(d) = &mut self.dialogs.chess_com {
+                    d.error = Some(tr.import_no_games.to_owned());
+                }
+            }
+            Ok(fetched) => {
+                self.dialogs.chess_com = None;
+                let name = format!("Chess.com: {username}");
+                self.load_database(fetched.games, fetched.skipped, name, None);
+            }
+            Err(ic_import::ImportError::Cancelled) => {
+                self.status = Some(tr.import_cancelled.to_owned());
+            }
+            Err(e) => {
+                let msg = tr.import_error(&e);
+                match &mut self.dialogs.chess_com {
+                    Some(d) => d.error = Some(msg),
+                    None => self.status = Some(msg),
+                }
+            }
+        }
+    }
+
+    fn show_chess_com_dialog(&mut self, ctx: &egui::Context) {
+        let tr = self.tr();
+        let Some(d) = &mut self.dialogs.chess_com else {
+            return;
+        };
+        let status = self
+            .import_job
+            .as_ref()
+            .map_or(ImportStatus::Idle, |j| ImportStatus::Running(j.progress));
+        let action = online_import::window(ctx, tr, d, &self.config.profile.chess_com, status);
+        match action {
+            Some(ChessComAction::Start) if self.import_job.is_none() => {
+                d.error = None;
+                self.import_job = Some(ImportJob::chess_com(d.query(), ctx.clone()));
+            }
+            Some(ChessComAction::Cancel) => {
+                if let Some(job) = &self.import_job {
+                    job.cancel();
+                }
+            }
+            Some(ChessComAction::Close) => self.dialogs.chess_com = None,
+            Some(ChessComAction::AddAccount) => {
+                let user = d.username.clone();
+                if accounts::add_unique(&mut self.config.profile.chess_com, &user) {
+                    self.save_config();
+                }
+            }
+            Some(ChessComAction::Start) | None => {}
         }
     }
 
@@ -586,6 +696,9 @@ impl ImproveChessApp {
                 if ui.button(tr.import_fen).clicked() {
                     self.dialogs.fen = Some(TextDialog::default());
                 }
+                if ui.button(tr.import_chess_com).clicked() {
+                    self.open_chess_com_dialog();
+                }
                 ui.separator();
                 if ui.add(item(tr.save_pgn, Some(&SHORTCUT_SAVE))).clicked() {
                     self.save_pgn_dialog();
@@ -657,6 +770,9 @@ impl ImproveChessApp {
                     }
                     self.set_language(lang);
                 });
+                if ui.button(tr.my_accounts).clicked() {
+                    self.dialogs.accounts_open = true;
+                }
             });
         });
     }
@@ -822,6 +938,24 @@ impl ImproveChessApp {
         }
 
         self.show_engine_dialog(ctx);
+        self.show_chess_com_dialog(ctx);
+        self.show_accounts_and_list(ctx);
+    }
+
+    fn show_accounts_and_list(&mut self, ctx: &egui::Context) {
+        let tr = self.tr();
+        if self.dialogs.accounts_open
+            && accounts::window(
+                ctx,
+                tr,
+                &mut self.dialogs.accounts_open,
+                &mut self.dialogs.accounts,
+                &mut self.config.profile,
+                &mut self.config.orient_to_me,
+            )
+        {
+            self.save_config();
+        }
 
         if self.dialogs.game_list_open && !self.database.is_empty() {
             let mut open = true;
@@ -829,10 +963,13 @@ impl ImproveChessApp {
                 ctx,
                 tr,
                 &mut open,
-                &self.database_name,
-                &self.database,
-                self.game_index,
-                &mut self.list_filter,
+                game_list::Database {
+                    name: &self.database_name,
+                    games: &self.database,
+                    current: self.game_index,
+                },
+                &mut self.list,
+                &self.config.profile,
             ) {
                 self.select_game(i);
             }
@@ -882,6 +1019,7 @@ impl eframe::App for ImproveChessApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.poll_engine();
+        self.poll_import();
         self.handle_shortcuts(&ctx);
 
         egui::Panel::top("menu").show(ui, |ui| {

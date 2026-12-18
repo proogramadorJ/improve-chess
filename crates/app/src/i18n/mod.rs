@@ -13,9 +13,9 @@ mod en;
 mod es;
 mod pt_br;
 
-use ic_core::CoreError;
+use ic_core::{CoreError, Outcome};
 use ic_engine::EngineError;
-use ic_import::ImportError;
+use ic_import::{ImportError, source::TimeClass};
 use serde::{Deserialize, Serialize};
 
 /// Idiomas suportados pela interface.
@@ -146,6 +146,45 @@ pub struct Strings {
     pub depth: fn(u32, u32) -> String,
     pub click_analyze: &'static str,
     pub insert_line_hint: &'static str,
+
+    // Importação online e contas do jogador
+    pub import_chess_com: &'static str,
+    pub chess_com_title: &'static str,
+    pub username: &'static str,
+    pub my_accounts_hint: &'static str,
+    pub period: &'static str,
+    pub period_last_month: &'static str,
+    pub period_months: fn(usize) -> String,
+    pub period_all: &'static str,
+    pub time_control: &'static str,
+    pub tc_bullet: &'static str,
+    pub tc_blitz: &'static str,
+    pub tc_rapid: &'static str,
+    pub tc_daily: &'static str,
+    pub import: &'static str,
+    pub import_connecting: &'static str,
+    pub import_progress: fn(usize, usize, usize) -> String,
+    pub import_cancelled: &'static str,
+    pub import_no_games: &'static str,
+    pub add_to_my_accounts: &'static str,
+    pub my_accounts: &'static str,
+    pub accounts_title: &'static str,
+    pub accounts_intro: &'static str,
+    pub accounts_chess_com: &'static str,
+    pub accounts_lichess: &'static str,
+    pub accounts_names: &'static str,
+    pub accounts_names_hint: &'static str,
+    pub accounts_none: &'static str,
+    pub add: &'static str,
+    pub remove: &'static str,
+    pub orient_to_me: &'static str,
+    pub close: &'static str,
+    pub col_me: &'static str,
+    pub outcome_win: &'static str,
+    pub outcome_draw: &'static str,
+    pub outcome_loss: &'static str,
+    pub only_my_games: &'static str,
+    pub my_score: fn(usize, usize, usize) -> String,
     pub eval_bar_hint: fn(&str, u32) -> String,
     pub eval_bar_no_analysis: &'static str,
 
@@ -179,9 +218,32 @@ pub struct Strings {
     pub err_engine_timeout: fn(u64) -> String,
     pub err_engine_terminated: &'static str,
     pub err_engine_not_found: &'static str,
+    pub err_network: fn(&str) -> String,
+    pub err_http: fn(u16) -> String,
+    pub err_user_not_found: fn(&str) -> String,
+    pub err_invalid_username: fn(&str) -> String,
+    pub err_rate_limited: &'static str,
+    pub err_invalid_response: fn(&str) -> String,
 }
 
 impl Strings {
+    pub fn time_class(&self, class: TimeClass) -> &'static str {
+        match class {
+            TimeClass::Bullet => self.tc_bullet,
+            TimeClass::Blitz => self.tc_blitz,
+            TimeClass::Rapid => self.tc_rapid,
+            TimeClass::Daily => self.tc_daily,
+        }
+    }
+
+    pub fn outcome(&self, outcome: Outcome) -> &'static str {
+        match outcome {
+            Outcome::Win => self.outcome_win,
+            Outcome::Draw => self.outcome_draw,
+            Outcome::Loss => self.outcome_loss,
+        }
+    }
+
     pub fn core_error(&self, e: &CoreError) -> String {
         match e {
             CoreError::InvalidFen(d) => (self.err_invalid_fen)(d),
@@ -199,6 +261,13 @@ impl Strings {
             }
             ImportError::Core(c) => self.core_error(c),
             ImportError::Empty => self.no_games_found.to_owned(),
+            ImportError::Network(e) => (self.err_network)(e),
+            ImportError::Http(status) => (self.err_http)(*status),
+            ImportError::UserNotFound(u) => (self.err_user_not_found)(u),
+            ImportError::InvalidUsername(u) => (self.err_invalid_username)(u),
+            ImportError::RateLimited => self.err_rate_limited.to_owned(),
+            ImportError::InvalidResponse(e) => (self.err_invalid_response)(e),
+            ImportError::Cancelled => self.import_cancelled.to_owned(),
         }
     }
 

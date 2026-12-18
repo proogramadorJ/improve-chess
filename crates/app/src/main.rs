@@ -8,6 +8,7 @@ mod config;
 #[cfg(debug_assertions)]
 mod dev_screenshot;
 mod i18n;
+mod online;
 mod theme;
 mod ui;
 

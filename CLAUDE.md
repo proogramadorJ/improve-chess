@@ -27,6 +27,9 @@ IC_SCREENSHOT=/tmp/shot.ppm cargo run -- arquivo.pgn   # grava a janela e fecha 
 IC_DEV_OPEN=engine cargo run                # abre direto a janela "Configurar engine" (só debug)
 IC_DEV_OPEN=promotion cargo run             # abre o seletor de promoção (só debug)
 IC_DEV_OPEN=analysis IC_DEV_PLY=31 cargo run -- arquivo.pgn  # vai ao lance 31 e inicia a análise (só debug)
+IC_DEV_OPEN=accounts cargo run              # abre "Minhas contas" (também: chess_com, game_list; só debug)
+IC_DEV_OPEN=chess_com IC_DEV_USER=hikaru IC_SCREENSHOT_WAIT=20 IC_SCREENSHOT=/tmp/s.ppm cargo run  # importa o último mês e captura
+cargo test -p ic-import -- --ignored        # teste contra a API real do Chess.com (rede)
 ```
 
 Antes de considerar uma tarefa pronta: `cargo fmt --all`, `cargo clippy
@@ -49,9 +52,17 @@ improve-chess (app, GUI egui/eframe)
   a posição inicial). Em cada nó, `children[0]` é a linha principal e os demais
   são variantes. Cada nó guarda a posição *após* o lance e a SAN já calculada.
   Nós excluídos ficam órfãos na arena para manter os `NodeId` estáveis.
+  `annotation` separa comandos PGN (`[%clk ...]`) do texto do comentário
+  (ficam em `MoveNode::commands` e voltam ao salvar); `player::PlayerProfile`
+  reconhece as partidas do usuário (contas por plataforma, deduzida de `Site`;
+  nomes de PGN comparados sem ordem/pontuação).
 - **`ic-import`** — `pgn::read_pgn` (visitor do `pgn-reader`, tolera partidas
   inválidas e devolve os erros em `ParsedGames::errors`), `pgn::write_pgn`,
-  `fen::import_fen` e o trait `source::GameSource` para Lichess/Chess.com.
+  `fen::import_fen`, o trait `source::GameSource` (síncrono, com callback de
+  progresso que pode cancelar) e `chesscom::ChessCom` (API pública: um mês por
+  requisição, **em série** — em paralelo o Chess.com responde 429). O HTTP fica
+  atrás de `http::HttpClient`; os testes usam um servidor falso, e o real é
+  `ureq` + `rustls` com `ring` (sem OpenSSL/CMake em nenhum SO).
 - **`ic-engine`** — `uci` (parser puro, testável), `process::EngineProcess`
   (processo + thread leitora + `mpsc`; um `Notifier` acorda a GUI),
   `analyzer::Analyzer` (análise contínua com **no máximo uma busca por vez**:
@@ -61,9 +72,11 @@ improve-chess (app, GUI egui/eframe)
   nome/versão/autor via handshake UCI; bloqueante, chamar fora da thread da GUI).
 - **`improve-chess`** (`crates/app`) — `app.rs` tem o estado e o layout;
   `ui/` tem os componentes (`board`, `eval_bar`, `notation`, `engine_panel`,
-  `dialogs`, `game_list`), que **não alteram o estado diretamente**: devolvem uma ação
+  `dialogs`, `game_list`, `online_import`, `accounts`), que **não alteram o estado diretamente**: devolvem uma ação
   (`NotationAction`, `EngineAction`, `Option<Move>`) que o `app.rs` aplica.
-  `config.rs` persiste a configuração em TOML no diretório do SO (`directories`).
+  `config.rs` persiste a configuração em TOML no diretório do SO (`directories`),
+  inclusive o perfil do jogador. `online.rs` roda a importação online em uma
+  thread (canal + `AtomicBool` de cancelamento); a GUI nunca bloqueia na rede.
   `i18n/` tem os textos da interface nos três idiomas (ver abaixo).
 
 ## Idiomas da interface (obrigatório)
