@@ -51,22 +51,25 @@ pub struct AnalysisLine {
     pub time_ms: Option<u64>,
 }
 
-#[derive(Debug, Clone)]
-enum State {
-    Idle,
-    Searching,
-    /// `stop` enviado; aguardando `bestmove`. Pode haver uma posição pendente.
-    Stopping {
-        pending: Option<Box<Chess>>,
-    },
-}
-
 /// Análise contínua sobre um [`EngineProcess`].
+///
+/// Invariante central: **no máximo uma busca por vez na engine**. Cada `go`
+/// produz exatamente um `bestmove`; enquanto ele não chega (`awaiting_bestmove`),
+/// não enviamos `go` nem `setoption` — o Stockfish trava se receber `go` durante
+/// `go infinite`, e responde `readyok` *antes* do `bestmove` de uma busca parada,
+/// então `isready` não serve para saber se a busca terminou.
 #[derive(Debug)]
 pub struct Analyzer {
     engine: EngineProcess,
     settings: AnalysisSettings,
-    state: State,
+    /// Um `go` foi enviado e o `bestmove` correspondente ainda não chegou.
+    awaiting_bestmove: bool,
+    /// `stop` já foi enviado para a busca em andamento.
+    stop_sent: bool,
+    /// Próxima posição a analisar quando a busca atual terminar.
+    pending: Option<Chess>,
+    /// MultiPV a aplicar quando a engine estiver ociosa.
+    pending_multipv: Option<u32>,
     position: Option<Chess>,
     lines: Vec<AnalysisLine>,
     terminated: bool,
@@ -82,7 +85,10 @@ impl Analyzer {
         Ok(Self {
             engine,
             settings,
-            state: State::Idle,
+            awaiting_bestmove: false,
+            stop_sent: false,
+            pending: None,
+            pending_multipv: None,
             position: None,
             lines: Vec::new(),
             terminated: false,
@@ -107,8 +113,9 @@ impl Analyzer {
         self.position.as_ref()
     }
 
+    /// `true` enquanto há busca em andamento ou agendada.
     pub fn is_searching(&self) -> bool {
-        !matches!(self.state, State::Idle)
+        self.awaiting_bestmove || self.pending.is_some()
     }
 
     /// `true` se o processo da engine encerrou.
@@ -118,74 +125,69 @@ impl Analyzer {
 
     /// Começa (ou troca) a análise para `position`.
     pub fn analyze(&mut self, position: Chess) -> Result<(), EngineError> {
-        match &mut self.state {
-            State::Idle => self.start(position),
-            State::Searching => {
-                self.engine.send("stop")?;
-                self.lines.clear();
-                self.state = State::Stopping {
-                    pending: Some(Box::new(position)),
-                };
-                Ok(())
-            }
-            State::Stopping { pending } => {
-                *pending = Some(Box::new(position));
-                Ok(())
-            }
+        if self.awaiting_bestmove {
+            // Recomeça quando o `bestmove` da busca atual chegar.
+            self.pending = Some(position);
+            self.lines.clear();
+            self.send_stop()
+        } else {
+            self.start(position)
         }
     }
 
     /// Interrompe a análise.
     pub fn stop(&mut self) -> Result<(), EngineError> {
-        match &mut self.state {
-            State::Idle => Ok(()),
-            State::Searching => {
-                self.engine.send("stop")?;
-                self.state = State::Stopping { pending: None };
-                Ok(())
-            }
-            State::Stopping { pending } => {
-                *pending = None;
-                Ok(())
-            }
+        self.pending = None;
+        if self.awaiting_bestmove {
+            self.send_stop()?;
         }
+        Ok(())
     }
 
     /// Altera o número de linhas (MultiPV) e reinicia a análise atual.
+    ///
+    /// Não bloqueia: se houver busca em andamento, ela é parada e a opção é
+    /// aplicada quando o `bestmove` chegar.
     pub fn set_multipv(&mut self, multipv: u32) -> Result<(), EngineError> {
         let multipv = multipv.clamp(1, 10);
         if multipv == self.settings.multipv {
             return Ok(());
         }
         self.settings.multipv = multipv;
-        let current = self.position.clone();
-        let was_searching = matches!(self.state, State::Searching);
-        self.stop()?;
-        self.drain_until_idle()?;
-        self.engine.set_option("MultiPV", multipv)?;
-        if was_searching && let Some(pos) = current {
-            self.start(pos)?;
+        if self.awaiting_bestmove {
+            self.pending_multipv = Some(multipv);
+            // Recomeça na mesma posição, a menos que já haja outra agendada
+            // (ou que a análise tenha sido parada pelo usuário).
+            if !self.stop_sent && self.pending.is_none() {
+                self.pending.clone_from(&self.position);
+            }
+            self.lines.clear();
+            self.send_stop()
+        } else {
+            self.engine.set_option("MultiPV", multipv)
         }
-        Ok(())
     }
 
-    /// Bloqueia brevemente até a busca anterior terminar (usado ao mudar opções).
-    fn drain_until_idle(&mut self) -> Result<(), EngineError> {
-        if matches!(self.state, State::Idle) {
-            return Ok(());
+    fn send_stop(&mut self) -> Result<(), EngineError> {
+        if !self.stop_sent {
+            self.engine.send("stop")?;
+            self.stop_sent = true;
         }
-        self.engine.sync()?;
-        self.state = State::Idle;
         Ok(())
     }
 
     fn start(&mut self, position: Chess) -> Result<(), EngineError> {
+        debug_assert!(!self.awaiting_bestmove, "só uma busca por vez");
+        if let Some(multipv) = self.pending_multipv.take() {
+            self.engine.set_option("MultiPV", multipv)?;
+        }
         let fen = ic_core::fen::to_fen(&position);
         self.engine.send(&format!("position fen {fen}"))?;
         self.engine.send("go infinite")?;
+        self.awaiting_bestmove = true;
+        self.stop_sent = false;
         self.lines.clear();
         self.position = Some(position);
-        self.state = State::Searching;
         Ok(())
     }
 
@@ -196,20 +198,28 @@ impl Analyzer {
             match event {
                 EngineEvent::Terminated => {
                     self.terminated = true;
-                    self.state = State::Idle;
+                    self.awaiting_bestmove = false;
+                    self.pending = None;
                     return Err(EngineError::Terminated);
                 }
                 EngineEvent::Message(UciMessage::Info(info)) => {
-                    if matches!(self.state, State::Searching) {
+                    // Linhas de uma busca já parada não interessam mais.
+                    if self.awaiting_bestmove && !self.stop_sent {
                         changed |= self.apply_info(&info);
                     }
                 }
                 EngineEvent::Message(UciMessage::BestMove { .. }) => {
-                    if let State::Stopping { pending } =
-                        std::mem::replace(&mut self.state, State::Idle)
-                        && let Some(pos) = pending
-                    {
-                        self.start(*pos)?;
+                    if !self.awaiting_bestmove {
+                        tracing::warn!("unexpected bestmove ignored");
+                        continue;
+                    }
+                    self.awaiting_bestmove = false;
+                    self.stop_sent = false;
+                    if let Some(multipv) = self.pending_multipv.take() {
+                        self.engine.set_option("MultiPV", multipv)?;
+                    }
+                    if let Some(pos) = self.pending.take() {
+                        self.start(pos)?;
                     }
                     changed = true;
                 }

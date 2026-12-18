@@ -19,6 +19,7 @@ concluir um item** e acrescente novos itens quando surgirem.
 cargo run                                   # abre o app
 cargo run -- assets/samples/evergreen.pgn   # abre com um PGN
 cargo test --workspace                      # todos os testes
+cargo test -p ic-engine -- --ignored        # testes contra o Stockfish real (se instalado)
 cargo clippy --workspace --all-targets      # lints (pedantic), deve ficar sem warnings
 cargo fmt --all                             # formatação
 RUST_LOG=uci=trace cargo run                # mostra o tráfego UCI com a engine
@@ -53,9 +54,10 @@ improve-chess (app, GUI egui/eframe)
   `fen::import_fen` e o trait `source::GameSource` para Lichess/Chess.com.
 - **`ic-engine`** — `uci` (parser puro, testável), `process::EngineProcess`
   (processo + thread leitora + `mpsc`; um `Notifier` acorda a GUI),
-  `analyzer::Analyzer` (máquina de estados Idle/Searching/Stopping: ao trocar
-  de posição envia `stop`, descarta `info` antigos e só recomeça após o
-  `bestmove`), `discovery` (procura o Stockfish por SO), `probe` (identifica
+  `analyzer::Analyzer` (análise contínua com **no máximo uma busca por vez**:
+  nunca envie `go` ou `setoption` enquanto o `bestmove` da busca anterior não
+  chegou — o Stockfish trava com `go` durante `go infinite` e responde
+  `readyok` *antes* do `bestmove`, então `isready` não indica fim de busca), `discovery` (procura o Stockfish por SO), `probe` (identifica
   nome/versão/autor via handshake UCI; bloqueante, chamar fora da thread da GUI).
 - **`improve-chess`** (`crates/app`) — `app.rs` tem o estado e o layout;
   `ui/` tem os componentes (`board`, `eval_bar`, `notation`, `engine_panel`,
