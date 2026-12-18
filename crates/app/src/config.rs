@@ -24,6 +24,8 @@ pub struct AppConfig {
     pub engine_hash_mb: u32,
     pub engine_multipv: u32,
     pub board_flipped: bool,
+    /// Exibe a barra de avaliação ao lado do tabuleiro.
+    pub show_eval_bar: bool,
     /// Último diretório usado em diálogos de arquivo.
     pub last_dir: Option<PathBuf>,
 }
@@ -38,6 +40,7 @@ impl Default for AppConfig {
             engine_hash_mb: a.hash_mb,
             engine_multipv: a.multipv,
             board_flipped: false,
+            show_eval_bar: true,
             last_dir: None,
         }
     }

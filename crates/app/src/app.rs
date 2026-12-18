@@ -29,6 +29,7 @@ use crate::{
         board::{self, Arrow, BoardState},
         dialogs::{self, Dialogs, EngineDialog, EngineDialogOutcome, TextDialog, TextOutcome},
         engine_panel::{self, EngineAction},
+        eval_bar::{self, Evaluation},
         game_list,
         notation::{self, NotationAction},
     },
@@ -110,7 +111,17 @@ impl ImproveChessApp {
                         .dev_open_promotion(shakmaty::Square::E7, shakmaty::Square::E8);
                 }
             }
+            Ok("analysis") => app.handle_engine_action(EngineAction::ToggleAnalysis, &cc.egui_ctx),
             _ => {}
+        }
+        // Desenvolvimento: `IC_DEV_PLY=n` avança n lances na linha principal.
+        #[cfg(debug_assertions)]
+        if let Some(ply) = std::env::var("IC_DEV_PLY")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            && let Some(&id) = app.game.mainline().get(ply.saturating_sub(1))
+        {
+            app.go_to(id);
         }
         app
     }
@@ -402,6 +413,57 @@ impl ImproveChessApp {
         }
     }
 
+    /// Avaliação atual da engine, se a análise for da posição exibida.
+    fn current_evaluation(&self) -> Option<Evaluation> {
+        let a = self.analyzer.as_ref()?;
+        if !self.analysis_on || a.position() != Some(self.game.position(self.current)) {
+            return None;
+        }
+        a.lines().first().map(|l| Evaluation {
+            score: l.score,
+            depth: l.depth,
+        })
+    }
+
+    /// Tabuleiro centralizado, com a barra de avaliação à esquerda (opcional).
+    fn board_area(
+        &mut self,
+        ui: &mut egui::Ui,
+        pos: &shakmaty::Chess,
+        last_move: Option<UciMove>,
+        arrows: &[Arrow],
+    ) -> Option<Move> {
+        const GAP: f32 = 6.0;
+        let avail = ui.available_size();
+        let show_bar = self.config.show_eval_bar;
+        let bar_w = if show_bar {
+            (avail.y * 0.035).clamp(18.0, 30.0)
+        } else {
+            0.0
+        };
+        let extra = if show_bar { bar_w + GAP } else { 0.0 };
+        let side = (avail.x - extra).min(avail.y).max(200.0);
+        let left = ((avail.x - side - extra) / 2.0).max(0.0);
+        let top = ((avail.y - side) / 2.0).max(0.0);
+
+        ui.add_space(top);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.add_space(left);
+            if show_bar {
+                // A barra acompanha a altura das casas (sem a moldura).
+                let margin = board::frame_margin(side);
+                let min = ui.cursor().min + egui::vec2(0.0, margin);
+                let rect = egui::Rect::from_min_size(min, egui::vec2(bar_w, side - 2.0 * margin));
+                let evaluation = self.current_evaluation();
+                eval_bar::show(ui, self.tr(), rect, evaluation, self.board.flipped);
+                ui.add_space(GAP);
+            }
+            board::show(ui, side, &mut self.board, pos, last_move, arrows)
+        })
+        .inner
+    }
+
     /// Seta do melhor lance da engine, se a análise for da posição exibida.
     fn engine_arrows(&self) -> Vec<Arrow> {
         let Some(a) = &self.analyzer else {
@@ -542,6 +604,12 @@ impl ImproveChessApp {
             ui.menu_button(tr.menu_board, |ui| {
                 if ui.button(tr.flip_board).clicked() {
                     self.flip_board();
+                }
+                if ui
+                    .checkbox(&mut self.config.show_eval_bar, tr.show_eval_bar)
+                    .changed()
+                {
+                    self.save_config();
                 }
             });
             ui.menu_button(tr.menu_engine, |ui| {
@@ -853,11 +921,9 @@ impl eframe::App for ImproveChessApp {
             let arrows = self.engine_arrows();
             let last_move = self.game.node(self.current).uci();
             let pos = self.game.position(self.current).clone();
-            ui.centered_and_justified(|ui| {
-                if let Some(mv) = board::show(ui, &mut self.board, &pos, last_move, &arrows) {
-                    self.play_move(mv);
-                }
-            });
+            if let Some(mv) = self.board_area(ui, &pos, last_move, &arrows) {
+                self.play_move(mv);
+            }
         });
 
         self.show_dialogs(&ctx);

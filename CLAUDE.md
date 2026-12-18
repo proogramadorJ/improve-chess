@@ -25,6 +25,7 @@ RUST_LOG=uci=trace cargo run                # mostra o tráfego UCI com a engine
 IC_SCREENSHOT=/tmp/shot.ppm cargo run -- arquivo.pgn   # grava a janela e fecha (só debug)
 IC_DEV_OPEN=engine cargo run                # abre direto a janela "Configurar engine" (só debug)
 IC_DEV_OPEN=promotion cargo run             # abre o seletor de promoção (só debug)
+IC_DEV_OPEN=analysis IC_DEV_PLY=31 cargo run -- arquivo.pgn  # vai ao lance 31 e inicia a análise (só debug)
 ```
 
 Antes de considerar uma tarefa pronta: `cargo fmt --all`, `cargo clippy
@@ -57,8 +58,8 @@ improve-chess (app, GUI egui/eframe)
   `bestmove`), `discovery` (procura o Stockfish por SO), `probe` (identifica
   nome/versão/autor via handshake UCI; bloqueante, chamar fora da thread da GUI).
 - **`improve-chess`** (`crates/app`) — `app.rs` tem o estado e o layout;
-  `ui/` tem os componentes (`board`, `notation`, `engine_panel`, `dialogs`,
-  `game_list`), que **não alteram o estado diretamente**: devolvem uma ação
+  `ui/` tem os componentes (`board`, `eval_bar`, `notation`, `engine_panel`,
+  `dialogs`, `game_list`), que **não alteram o estado diretamente**: devolvem uma ação
   (`NotationAction`, `EngineAction`, `Option<Move>`) que o `app.rs` aplica.
   `config.rs` persiste a configuração em TOML no diretório do SO (`directories`).
   `i18n/` tem os textos da interface nos três idiomas (ver abaixo).

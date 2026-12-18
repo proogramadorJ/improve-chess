@@ -18,6 +18,7 @@ pub const STRINGS: Strings = Strings {
     new_game: "Nueva partida",
     game_list: "Lista de partidas…",
     flip_board: "Girar tablero",
+    show_eval_bar: "Mostrar barra de evaluación",
     start_analysis: "Iniciar análisis",
     stop_analysis: "Detener análisis",
     shutdown_engine: "Cerrar motor",
@@ -102,6 +103,8 @@ pub const STRINGS: Strings = Strings {
     },
     depth: |d, sel| format!("Prof. {d}/{sel}"),
     click_analyze: "Haz clic en «Analizar» para iniciar Stockfish.",
+    eval_bar_hint: |score, depth| format!("Evaluación: {score} (profundidad {depth})"),
+    eval_bar_no_analysis: "Sin análisis. Inicia el motor para ver la evaluación.",
 
     games_window: |name| format!("Partidas — {name}"),
     filter: "Filtrar:",

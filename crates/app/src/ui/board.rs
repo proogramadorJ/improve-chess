@@ -82,18 +82,23 @@ impl Geometry {
     }
 }
 
-/// Desenha o tabuleiro. Retorna o lance feito pelo usuário, se houver.
+/// Largura da moldura (coordenadas) para um tabuleiro de lado `side`.
+pub fn frame_margin(side: f32) -> f32 {
+    (side * 0.04).max(14.0)
+}
+
+/// Desenha o tabuleiro com lado `side` (incluindo a moldura). Retorna o lance
+/// feito pelo usuário, se houver.
 pub fn show(
     ui: &mut egui::Ui,
+    side: f32,
     state: &mut BoardState,
     pos: &Chess,
     last_move: Option<UciMove>,
     arrows: &[Arrow],
 ) -> Option<Move> {
-    let avail = ui.available_size();
-    let side = avail.x.min(avail.y).max(200.0);
     let (outer, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click_and_drag());
-    let margin = (side * 0.04).max(14.0);
+    let margin = frame_margin(side);
     let board = outer.shrink(margin);
     let geo = Geometry {
         board,

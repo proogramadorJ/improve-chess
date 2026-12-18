@@ -17,6 +17,7 @@ and **Spanish** — choose it in *Settings → Language*.
 - Promotion picker (queen, knight, rook, bishop) right on the board
 - ChessBase-style notation with an annotation toolbar (`!!`, `!`, `!?`, `±`, `+-`...)
 - Continuous Stockfish analysis (MultiPV, evaluation, depth, best-move arrow)
+- Evaluation bar next to the board (show/hide in *Board → Show evaluation bar*)
 - Engine settings window showing the detected engine's name, version and author
 
 See the full roadmap (in Portuguese) in [`todo-list.md`](todo-list.md).

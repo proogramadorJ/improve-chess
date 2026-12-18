@@ -74,6 +74,7 @@ pub struct Strings {
     pub new_game: &'static str,
     pub game_list: &'static str,
     pub flip_board: &'static str,
+    pub show_eval_bar: &'static str,
     pub start_analysis: &'static str,
     pub stop_analysis: &'static str,
     pub shutdown_engine: &'static str,
@@ -144,6 +145,8 @@ pub struct Strings {
     pub line_count: fn(u32) -> String,
     pub depth: fn(u32, u32) -> String,
     pub click_analyze: &'static str,
+    pub eval_bar_hint: fn(&str, u32) -> String,
+    pub eval_bar_no_analysis: &'static str,
 
     // Lista de partidas
     pub games_window: fn(&str) -> String,

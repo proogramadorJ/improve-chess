@@ -76,7 +76,7 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [x] Teste de integração com engine UCI simulada (roda nas 3 plataformas)
 - [ ] Enviar `position startpos moves ...` (preserva histórico para regra de repetição)
 - [ ] Clicar em uma linha da engine para inserir a variante na partida
-- [ ] Barra de avaliação vertical ao lado do tabuleiro
+- [x] Barra de avaliação vertical ao lado do tabuleiro (exibir/ocultar em *Board*, segue o giro do tabuleiro)
 - [ ] Mostrar a avaliação de mate/vantagem com cores
 - [ ] Gerenciar várias engines UCI (adicionar/remover, opções UCI genéricas)
 - [ ] Baixar o Stockfish pelo próprio app (com confirmação do usuário)
