@@ -148,6 +148,7 @@ pub const STRINGS: Strings = Strings {
     col_opening: "Apertura",
     all_openings: "Todas las aperturas",
     opening_unknown: "Sin apertura indicada",
+    engine_starting: "Iniciando el motor…",
     tree_open_games: "Ver partidas",
     tree_open_games_hint: "Listar las partidas que llegan a esta posición (con el filtro actual)",
     tree_move_games_hint: "Listar las partidas en las que se jugó esta jugada",

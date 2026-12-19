@@ -144,6 +144,7 @@ pub const STRINGS: Strings = Strings {
     col_opening: "Opening",
     all_openings: "All openings",
     opening_unknown: "No opening info",
+    engine_starting: "Starting the engine…",
     tree_open_games: "Show games",
     tree_open_games_hint: "List the games that reach this position (with the current filter)",
     tree_move_games_hint: "List the games where this move was played",

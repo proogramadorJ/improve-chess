@@ -85,6 +85,8 @@ pub struct ImproveChessApp {
     board: BoardState,
 
     analyzer: Option<Analyzer>,
+    /// Engine sendo iniciada em outra thread (handshake UCI e opções).
+    engine_start: Option<std::sync::mpsc::Receiver<Result<Analyzer, EngineError>>>,
     analysis_on: bool,
     engine_error: Option<EngineError>,
 
@@ -139,6 +141,7 @@ impl ImproveChessApp {
             current: NodeId::ROOT,
             scroll_to_current: false,
             analyzer: None,
+            engine_start: None,
             analysis_on: false,
             engine_error: None,
             dialogs: Dialogs::default(),
@@ -301,8 +304,10 @@ impl ImproveChessApp {
         }
     }
 
+    /// Inicia a engine em segundo plano (o handshake pode levar segundos).
+    /// Devolve `false` se não há engine para iniciar.
     fn start_engine(&mut self, ctx: &egui::Context) -> bool {
-        if self.analyzer.is_some() {
+        if self.analyzer.is_some() || self.engine_start.is_some() {
             return true;
         }
         let Some(path) = self
@@ -318,18 +323,54 @@ impl ImproveChessApp {
 
         let repaint = ctx.clone();
         let notifier: ic_engine::process::Notifier = Arc::new(move || repaint.request_repaint());
-        match EngineProcess::spawn(&path, Some(notifier))
-            .and_then(|p| Analyzer::new(p, self.config.analysis_settings()))
-        {
-            Ok(a) => {
-                tracing::info!("engine started: {} ({})", a.engine_name(), path.display());
-                self.analyzer = Some(a);
+        let settings = self.config.analysis_settings();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let ctx = ctx.clone();
+        let spawned = std::thread::Builder::new()
+            .name("engine-start".into())
+            .spawn(move || {
+                let result = EngineProcess::spawn(&path, Some(notifier))
+                    .and_then(|p| Analyzer::new(p, settings));
+                if let Ok(a) = &result {
+                    tracing::info!("engine started: {} ({})", a.engine_name(), path.display());
+                }
+                // Se o app desistiu (receptor descartado), a engine é encerrada aqui.
+                let _ = tx.send(result);
+                ctx.request_repaint();
+            });
+        match spawned {
+            Ok(_) => {
+                self.engine_start = Some(rx);
                 self.engine_error = None;
                 true
             }
             Err(e) => {
-                self.engine_error = Some(e);
+                self.engine_error = Some(EngineError::Io(e));
                 false
+            }
+        }
+    }
+
+    /// Recolhe o resultado da inicialização em segundo plano, se chegou.
+    fn poll_engine_start(&mut self) {
+        let Some(rx) = &self.engine_start else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(Ok(analyzer)) => {
+                self.engine_start = None;
+                self.analyzer = Some(analyzer);
+            }
+            Ok(Err(e)) => {
+                self.engine_start = None;
+                self.engine_error = Some(e);
+                self.analysis_on = false;
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.engine_start = None;
+                self.engine_error = Some(EngineError::Terminated);
+                self.analysis_on = false;
             }
         }
     }
@@ -347,9 +388,11 @@ impl ImproveChessApp {
     fn stop_engine(&mut self) {
         self.analysis_on = false;
         self.analyzer = None; // `Drop` encerra o processo.
+        self.engine_start = None;
     }
 
     fn poll_engine(&mut self) {
+        self.poll_engine_start();
         let Some(analyzer) = &mut self.analyzer else {
             return;
         };
@@ -1002,6 +1045,7 @@ impl eframe::App for ImproveChessApp {
                                     ui,
                                     tr,
                                     self.analyzer.as_ref(),
+                                    self.engine_start.is_some(),
                                     error.as_deref(),
                                 );
                                 if let Some(a) = action {

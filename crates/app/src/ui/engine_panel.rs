@@ -63,10 +63,11 @@ pub fn show(
     ui: &mut egui::Ui,
     tr: &Strings,
     analyzer: Option<&Analyzer>,
+    starting: bool,
     engine_error: Option<&str>,
 ) -> Option<EngineAction> {
     let mut action = None;
-    let searching = analyzer.is_some_and(Analyzer::is_searching);
+    let searching = starting || analyzer.is_some_and(Analyzer::is_searching);
 
     ui.horizontal(|ui| {
         let name = analyzer.map_or("Stockfish", Analyzer::engine_name);
@@ -106,7 +107,12 @@ pub fn show(
     }
 
     let Some(analyzer) = analyzer else {
-        if engine_error.is_none() {
+        if starting {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.weak(tr.engine_starting);
+            });
+        } else if engine_error.is_none() {
             ui.weak(tr.click_analyze);
         }
         return action;

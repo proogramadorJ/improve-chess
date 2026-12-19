@@ -82,7 +82,7 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [ ] Mostrar a avaliação de mate/vantagem com cores
 - [ ] Gerenciar várias engines UCI (adicionar/remover, opções UCI genéricas)
 - [ ] Baixar o Stockfish pelo próprio app (com confirmação do usuário)
-- [ ] Iniciar a engine em segundo plano (handshake fora da thread da GUI)
+- [x] Iniciar a engine em segundo plano (handshake fora da thread da GUI)
 
 ## Fase 2 — Análise para melhorar
 - [ ] Análise automática da partida inteira (avaliação por lance)

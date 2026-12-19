@@ -213,6 +213,7 @@ pub struct Strings {
     pub col_opening: &'static str,
     pub all_openings: &'static str,
     pub opening_unknown: &'static str,
+    pub engine_starting: &'static str,
     pub tree_open_games: &'static str,
     pub tree_open_games_hint: &'static str,
     pub tree_move_games_hint: &'static str,
