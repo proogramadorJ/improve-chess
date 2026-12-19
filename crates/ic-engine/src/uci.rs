@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use shakmaty::uci::UciMove;
+use shakmaty::{Color, uci::UciMove};
 
 /// Avaliação de uma linha, sempre do ponto de vista de quem tem a vez
 /// (como a engine reporta). Use [`Score::white_pov`] para normalizar.
@@ -24,6 +24,54 @@ impl Score {
         match self {
             Score::Cp(cp) => Score::Cp(-cp),
             Score::Mate(m) => Score::Mate(-m),
+        }
+    }
+}
+
+/// Quem está melhor e quanto, a partir de um [`Score`] do ponto de vista das
+/// brancas (faixas usuais dos símbolos `=`, `⩲`, `±`, `+−`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Advantage {
+    /// Até 0,30 peão.
+    Equal,
+    /// Até 0,90.
+    Slight(Color),
+    /// Até 2,00.
+    Clear(Color),
+    Decisive(Color),
+    /// Mate forçado a favor de `Color`.
+    Mate(Color),
+}
+
+impl Score {
+    /// Classifica um score **do ponto de vista das brancas**.
+    pub fn advantage(self) -> Advantage {
+        let side = |positive: bool| if positive { Color::White } else { Color::Black };
+        match self {
+            // `mate 0` (já levou mate) não chega aqui na prática; trata como igual.
+            Score::Mate(0) => Advantage::Equal,
+            Score::Mate(m) => Advantage::Mate(side(m > 0)),
+            Score::Cp(cp) => match cp.unsigned_abs() {
+                0..=30 => Advantage::Equal,
+                31..=90 => Advantage::Slight(side(cp > 0)),
+                91..=200 => Advantage::Clear(side(cp > 0)),
+                _ => Advantage::Decisive(side(cp > 0)),
+            },
+        }
+    }
+}
+
+impl Advantage {
+    /// Símbolo de avaliação (os mesmos dos NAGs exibidos na notação).
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Advantage::Equal => "=",
+            Advantage::Slight(Color::White) => "+/=",
+            Advantage::Slight(Color::Black) => "=/+",
+            Advantage::Clear(Color::White) => "±",
+            Advantage::Clear(Color::Black) => "∓",
+            Advantage::Decisive(Color::White) | Advantage::Mate(Color::White) => "+-",
+            Advantage::Decisive(Color::Black) | Advantage::Mate(Color::Black) => "-+",
         }
     }
 }
@@ -159,6 +207,19 @@ fn parse_info<'a>(mut tokens: impl Iterator<Item = &'a str>) -> UciInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn advantage_bands() {
+        use shakmaty::Color::{Black, White};
+        assert_eq!(Score::Cp(25).advantage(), Advantage::Equal);
+        assert_eq!(Score::Cp(-30).advantage(), Advantage::Equal);
+        assert_eq!(Score::Cp(60).advantage(), Advantage::Slight(White));
+        assert_eq!(Score::Cp(-150).advantage(), Advantage::Clear(Black));
+        assert_eq!(Score::Cp(450).advantage(), Advantage::Decisive(White));
+        assert_eq!(Score::Mate(-3).advantage(), Advantage::Mate(Black));
+        assert_eq!(Score::Mate(-3).advantage().symbol(), "-+");
+        assert_eq!(Score::Cp(-60).advantage().symbol(), "=/+");
+    }
 
     #[test]
     fn parses_full_info_line() {

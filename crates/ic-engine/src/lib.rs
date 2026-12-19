@@ -17,4 +17,4 @@ pub use analyzer::{AnalysisLine, AnalysisSettings, Analyzer, SearchPosition};
 pub use error::EngineError;
 pub use probe::EngineId;
 pub use process::{EngineEvent, EngineProcess};
-pub use uci::{Score, UciInfo, UciMessage};
+pub use uci::{Advantage, Score, UciInfo, UciMessage};

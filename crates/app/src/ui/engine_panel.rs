@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use egui::RichText;
-use ic_engine::{AnalysisLine, Analyzer};
+use ic_engine::{Advantage, AnalysisLine, Analyzer, Score};
 use shakmaty::{Chess, Position, uci::UciMove};
 
 use crate::i18n::Strings;
@@ -47,6 +47,58 @@ pub fn pv_tokens(position: &Chess, sans: &[String]) -> Vec<String> {
 #[cfg(test)]
 pub fn format_pv(position: &Chess, sans: &[String]) -> String {
     pv_tokens(position, sans).join(" ")
+}
+
+/// Avaliação com cores: fundo = lado melhor, borda = tamanho da vantagem,
+/// vermelho = mate. Mostra também o símbolo (`±`, `-+`...).
+pub fn score_badge(ui: &mut egui::Ui, score: Score, big: bool) -> egui::Response {
+    use crate::theme::eval::{
+        BLACK_BG, BORDER, DARK_TEXT, EQUAL_BG, LIGHT_TEXT, MATE_BG, WHITE_BG,
+    };
+    let advantage = score.advantage();
+    let (fill, text, border) = match advantage {
+        Advantage::Equal => (EQUAL_BG, DARK_TEXT, BORDER[0]),
+        Advantage::Mate(c) => {
+            let bg = MATE_BG[usize::from(c.is_black())];
+            (bg, LIGHT_TEXT, bg)
+        }
+        Advantage::Slight(c) | Advantage::Clear(c) | Advantage::Decisive(c) => {
+            let level = match advantage {
+                Advantage::Slight(_) => 0,
+                Advantage::Clear(_) => 1,
+                _ => 2,
+            };
+            if c.is_white() {
+                (WHITE_BG[level], DARK_TEXT, BORDER[level])
+            } else {
+                (BLACK_BG[level], LIGHT_TEXT, BORDER[level])
+            }
+        }
+    };
+    let size = if big { 16.0 } else { 13.0 };
+    egui::Frame::new()
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.5, border))
+        .corner_radius(4.0)
+        .inner_margin(egui::Margin::symmetric(5, 1))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!("{score:>6}"))
+                        .monospace()
+                        .strong()
+                        .size(size)
+                        .color(text),
+                );
+                ui.label(
+                    RichText::new(advantage.symbol())
+                        .size(size - 1.0)
+                        .color(text),
+                );
+            });
+        })
+        .response
 }
 
 fn format_nps(nps: u64) -> String {
@@ -121,7 +173,7 @@ pub fn show(
     let lines = analyzer.lines();
     if let Some(best) = lines.first() {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(best.score.to_string()).strong().size(16.0));
+            score_badge(ui, best.score, true);
             ui.separator();
             ui.label((tr.depth)(best.depth, best.seldepth.unwrap_or(best.depth)));
             if let Some(nps) = best.nps {
@@ -165,11 +217,7 @@ fn line_ui(
         // Lances clicáveis, mas com o espaçamento de um texto corrido.
         ui.spacing_mut().item_spacing.x = 0.0;
         ui.spacing_mut().button_padding = egui::vec2(2.0, 0.0);
-        ui.label(
-            RichText::new(format!("{:>6}", line.score.to_string()))
-                .monospace()
-                .strong(),
-        );
+        score_badge(ui, line.score, false);
         ui.label(RichText::new(format!("  d{}  ", line.depth)).weak());
         // `pv_san` pode ser mais curta que `pv` se algum lance for inválido.
         for (i, tok) in pv_tokens(pos, &line.pv_san).into_iter().enumerate() {

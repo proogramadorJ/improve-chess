@@ -49,6 +49,36 @@ pub mod board {
     pub const PROMOTION_HOVER: Color32 = Color32::from_rgb(235, 150, 60);
 }
 
+/// Cores da avaliação da engine: o fundo indica o lado melhor (claro = brancas,
+/// escuro = pretas) e a borda, quanto (cinza → âmbar → laranja); mate em vermelho.
+pub mod eval {
+    use super::Color32;
+
+    pub const EQUAL_BG: Color32 = Color32::from_rgb(214, 214, 214);
+    pub const WHITE_BG: [Color32; 3] = [
+        Color32::from_rgb(238, 238, 238),
+        Color32::from_rgb(248, 248, 248),
+        Color32::from_rgb(255, 255, 255),
+    ];
+    pub const BLACK_BG: [Color32; 3] = [
+        Color32::from_rgb(105, 105, 105),
+        Color32::from_rgb(68, 68, 68),
+        Color32::from_rgb(30, 30, 30),
+    ];
+    pub const BORDER: [Color32; 3] = [
+        Color32::from_rgb(150, 150, 150),
+        Color32::from_rgb(222, 160, 40),
+        Color32::from_rgb(226, 96, 40),
+    ];
+    /// Mate a favor das brancas e das pretas.
+    pub const MATE_BG: [Color32; 2] = [
+        Color32::from_rgb(214, 48, 48),
+        Color32::from_rgb(120, 18, 18),
+    ];
+    pub const DARK_TEXT: Color32 = Color32::from_rgb(30, 30, 30);
+    pub const LIGHT_TEXT: Color32 = Color32::from_rgb(250, 250, 250);
+}
+
 /// Fundo do aviso temporário (importações, gravações).
 pub const TOAST_BG: Color32 = Color32::from_rgb(46, 125, 50);
 
