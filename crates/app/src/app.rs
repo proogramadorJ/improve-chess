@@ -1040,6 +1040,12 @@ impl ImproveChessApp {
         let Some(job) = &mut self.download else {
             return;
         };
+        // Desenvolvimento: `IC_DEV_CONFIRM=1` confirma o download sozinho (só para testes).
+        if matches!(job.step, crate::engine_download::Step::Confirm(_))
+            && std::env::var_os("IC_DEV_CONFIRM").is_some()
+        {
+            job.confirm(ctx);
+        }
         match engine_download::window(ctx, self.config.language.strings(), job) {
             Some(DownloadAction::Confirm) => job.confirm(ctx),
             Some(DownloadAction::Cancel) => job.cancel(),

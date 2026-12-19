@@ -27,6 +27,7 @@ IC_SCREENSHOT=/tmp/shot.ppm cargo run -- arquivo.pgn   # grava a janela e fecha 
 IC_DEV_OPEN=engine cargo run                # abre direto a janela "Configurar engine" (só debug)
 IC_DEV_OPEN=promotion cargo run             # abre o seletor de promoção (só debug)
 IC_DEV_OPEN=download cargo run              # consulta o GitHub e mostra a confirmação do download (não baixa)
+IC_DEV_OPEN=download IC_DEV_CONFIRM=1 cargo run  # baixa e instala de verdade (~80 MB)
 IC_DEV_OPEN=analysis IC_DEV_PLY=31 cargo run -- arquivo.pgn  # vai ao lance 31 e inicia a análise (só debug)
 IC_DEV_OPEN=accounts cargo run              # abre "Minhas contas" (também: chess_com, game_list, database; só debug)
 IC_DB=/tmp/teste.db cargo run               # usa outra base de partidas (testes)
