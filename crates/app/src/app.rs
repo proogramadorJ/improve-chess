@@ -187,6 +187,16 @@ impl ImproveChessApp {
         {
             app.go_to(id);
         }
+        // Desenvolvimento: `IC_DEV_OPEN=tree_games` lista as partidas da posição
+        // (com `IC_DEV_MOVE=e2e4`, as do lance) e abre a primeira.
+        #[cfg(debug_assertions)]
+        if std::env::var("IC_DEV_OPEN").as_deref() == Ok("tree_games") {
+            app.side_tab = SideTab::Tree;
+            app.open_position_games(std::env::var("IC_DEV_MOVE").ok().as_deref());
+            if !app.library.is_empty() {
+                app.select_game(0);
+            }
+        }
         app
     }
 

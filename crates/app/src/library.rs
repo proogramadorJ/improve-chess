@@ -23,6 +23,9 @@ pub struct Library {
     kind: Kind,
     /// Dados da lista, na mesma ordem das partidas.
     pub entries: Vec<ListEntry>,
+    /// Posição (chave Zobrist) em que cada partida abre, se a lista veio da
+    /// árvore de aberturas.
+    pub focus: Option<u64>,
 }
 
 impl ListEntry {
@@ -49,6 +52,7 @@ impl Library {
             name,
             entries: games.iter().map(ListEntry::from_game).collect(),
             kind: Kind::File(games),
+            focus: None,
         }
     }
 
@@ -58,6 +62,7 @@ impl Library {
             name,
             entries: summaries.into_iter().map(ListEntry::from_summary).collect(),
             kind: Kind::Store(ids),
+            focus: None,
         }
     }
 

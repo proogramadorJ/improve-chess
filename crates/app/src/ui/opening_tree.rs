@@ -57,6 +57,8 @@ pub enum TreeAction {
     Play(Move),
     SetFilter(TreeFilter),
     OpenAccounts,
+    /// Abrir na lista as partidas da posição (com o lance UCI: só as que o jogaram).
+    OpenGames(Option<String>),
 }
 
 const WIN: Color32 = Color32::from_rgb(76, 160, 80);
@@ -127,6 +129,14 @@ pub fn show(
         if let TreeView::Moves { moves, .. } = view {
             let total: u32 = moves.iter().map(|m| m.games).sum();
             ui.label(RichText::new((tr.tree_total)(total)).weak());
+            if total > 0
+                && ui
+                    .button(tr.tree_open_games)
+                    .on_hover_text(tr.tree_open_games_hint)
+                    .clicked()
+            {
+                action = Some(TreeAction::OpenGames(None));
+            }
         }
     });
     ui.add_space(4.0);
@@ -221,7 +231,15 @@ fn table(
                         }
                         #[expect(clippy::cast_precision_loss, reason = "contagens pequenas")]
                         let share = 100.0 * m.games as f32 / total as f32;
-                        ui.label(format!("{}  ({share:.0}%)", m.games));
+                        let games =
+                            egui::Button::new(format!("{}  ({share:.0}%)", m.games)).frame(false);
+                        if ui
+                            .add(games)
+                            .on_hover_text(tr.tree_move_games_hint)
+                            .clicked()
+                        {
+                            action = Some(TreeAction::OpenGames(Some(m.uci.clone())));
+                        }
                         result_bar(ui, m, mine).on_hover_text(format!(
                             "+{} ={} -{}\n{results_hint}",
                             m.wins, m.draws, m.losses

@@ -117,7 +117,8 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [ ] Várias bases (abrir/criar outro `.db`)
 - [x] Árvore de aberturas a partir das próprias partidas (aba ao lado da engine;
   filtros: todas, minhas, minhas de brancas/pretas)
-- [ ] Árvore: abrir a lista com as partidas que passam pela posição
+- [x] Árvore: abrir a lista com as partidas que passam pela posição (ou por um lance),
+  já na posição
 - [ ] Árvore: filtro por ritmo (bullet, blitz, rápida) e por período
 - [ ] Ícone também no executável do Windows (recurso `.ico`) e arquivo `.desktop` no Linux
 - [ ] Busca por posição

@@ -84,6 +84,21 @@ impl GameStore {
     }
 }
 
+impl GameStore {
+    /// Ids das partidas que passam por `pos` (nos meios-lances indexados),
+    /// e, com `next`, que jogaram esse lance (UCI) ali.
+    pub fn games_at(&self, pos: &Chess, next: Option<&str>) -> Result<Vec<i64>, DbError> {
+        let key = position_key(pos).cast_signed();
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT DISTINCT game_id FROM positions
+             WHERE key = ?1 AND (?2 IS NULL OR next_mv = ?2)
+             ORDER BY game_id",
+        )?;
+        let ids = stmt.query_map(rusqlite::params![key, next], |r| r.get(0))?;
+        Ok(ids.collect::<Result<_, _>>()?)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use ic_core::{Game, NodeId};
@@ -155,6 +170,29 @@ mod tests {
             .unwrap();
         assert_eq!(tree.len(), 1);
         assert_eq!((tree[0].wins, tree[0].losses), (1, 0));
+    }
+
+    #[test]
+    fn games_at_a_position_and_after_a_move() {
+        let (db, ids) = db();
+        let start = Chess::default();
+        assert_eq!(db.games_at(&start, None).unwrap(), ids);
+        assert_eq!(db.games_at(&start, Some("e2e4")).unwrap(), [ids[0], ids[1]]);
+        assert_eq!(
+            db.games_at(&start, Some("h2h4")).unwrap(),
+            Vec::<i64>::new()
+        );
+        // Posição final de uma partida (sem lance seguinte) também conta.
+        let mut pos = Chess::default();
+        for san in ["e4", "c5"] {
+            let mv = san
+                .parse::<shakmaty::san::San>()
+                .unwrap()
+                .to_move(&pos)
+                .unwrap();
+            pos.play_unchecked(mv);
+        }
+        assert_eq!(db.games_at(&pos, None).unwrap(), [ids[1]]);
     }
 
     #[test]

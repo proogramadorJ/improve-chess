@@ -28,7 +28,8 @@ and **Spanish** — choose it in *Settings → Language*.
   Opening a PGN file just shows it; *Game → Save to my database* keeps one game
 - Opening tree (tab next to the engine): the moves played in the current
   position across your database, with frequency, results, score and last date;
-  filter by all games or only yours (as White/Black). Click a move to play it
+  filter by all games or only yours (as White/Black). Click a move to play it,
+  its game count (or *Show games*) to list those games; each opens at that position
 - *Settings → My accounts*: your Chess.com/Lichess usernames and the names you
   use in PGN files. Your games are recognized in any game list (win/draw/loss
   column, score, "Only my games") and shown from your side of the board

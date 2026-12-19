@@ -71,6 +71,9 @@ impl ImproveChessApp {
             Ok(Some((game, id))) => {
                 self.game_index = Some(index);
                 self.set_loaded_game(game, id);
+                if let Some(key) = self.library.focus {
+                    self.go_to_position(key);
+                }
             }
             Ok(None) => {}
             Err(e) => self.status = Some(self.tr().db_error(&e)),
