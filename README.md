@@ -20,6 +20,10 @@ none of these); change it anytime in *Settings → Language*.
 - Continuous Stockfish analysis (MultiPV, evaluation, depth, best-move arrow)
 - Click a move in an engine line to add that line to the game as a variation
 - Evaluation bar next to the board (show/hide in *Board → Show evaluation bar*)
+  and colored evaluation badges (`+/=`, `±`, `+-`, mate)
+- Several UCI engines with their own options (*Engine → Configure…*), a quick
+  switcher in the engine panel, and a one-click download of the official
+  Stockfish build (after you confirm the file, size and source)
 - Import games from Chess.com (public API): pick a period and time controls,
   with progress and cancel (*File → Import from Chess.com…*); later imports
   fetch only the new months
@@ -47,7 +51,9 @@ See the full roadmap (in Portuguese) in [`todo-list.md`](todo-list.md).
 - Rust 1.97 or newer (`rustup update`)
 - [Stockfish](https://stockfishchess.org/download/) installed. The app looks for
   it on the `PATH`, in common install locations and in an `engines/` folder next
-  to the executable; you can also set the path in *Engine → Configure…*.
+  to the executable; you can also set the path in *Engine → Configure…*, or
+  use *Download Stockfish…* in that window to fetch the official build from
+  GitHub.
 
   | System | Suggested install |
   |---|---|

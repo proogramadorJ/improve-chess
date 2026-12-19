@@ -211,6 +211,24 @@ pub struct Strings {
     pub col_opening: &'static str,
     pub all_openings: &'static str,
     pub opening_unknown: &'static str,
+    pub download_stockfish_button: &'static str,
+    pub download_title: &'static str,
+    pub download_checking: &'static str,
+    pub download_question: fn(&str) -> String,
+    pub download_file: &'static str,
+    pub download_size: &'static str,
+    pub download_source: &'static str,
+    pub download_destination: &'static str,
+    pub download_confirm: &'static str,
+    pub downloading: fn(&str) -> String,
+    pub download_installing: &'static str,
+    pub download_done: fn(&str) -> String,
+    pub err_download_no_build: &'static str,
+    pub err_download_bad_release: fn(&str) -> String,
+    pub err_download_not_in_archive: &'static str,
+    pub err_download_archive: fn(&str) -> String,
+    pub err_download_io: fn(&str) -> String,
+    pub err_download_not_engine: fn(&str) -> String,
     pub engines_list: &'static str,
     pub engine_in_use: &'static str,
     pub add_engine: &'static str,
@@ -351,6 +369,19 @@ impl Strings {
             ImportError::RateLimited => self.err_rate_limited.to_owned(),
             ImportError::InvalidResponse(e) => (self.err_invalid_response)(e),
             ImportError::Cancelled => self.import_cancelled.to_owned(),
+        }
+    }
+
+    pub fn download_error(&self, e: &crate::engine_download::DownloadError) -> String {
+        use crate::engine_download::DownloadError as E;
+        match e {
+            E::Network(e) => self.import_error(e),
+            E::NoBuild => self.err_download_no_build.to_owned(),
+            E::BadRelease(e) => (self.err_download_bad_release)(e),
+            E::NotInArchive => self.err_download_not_in_archive.to_owned(),
+            E::Archive(e) => (self.err_download_archive)(e),
+            E::Io(e) => (self.err_download_io)(&e.to_string()),
+            E::NotAnEngine(e) => (self.err_download_not_engine)(&self.engine_error(e)),
         }
     }
 

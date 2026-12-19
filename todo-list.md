@@ -81,7 +81,7 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [x] Barra de avaliação vertical ao lado do tabuleiro (exibir/ocultar em *Board*, segue o giro do tabuleiro)
 - [x] Mostrar a avaliação de mate/vantagem com cores (fundo = lado melhor, borda = tamanho, mate em vermelho; com símbolo)
 - [x] Gerenciar várias engines UCI (adicionar/remover, opções UCI genéricas, troca rápida no painel)
-- [ ] Baixar o Stockfish pelo próprio app (com confirmação do usuário)
+- [x] Baixar o Stockfish pelo próprio app (com confirmação do usuário)
 - [x] Iniciar a engine em segundo plano (handshake fora da thread da GUI)
 
 ## Fase 2 — Análise para melhorar

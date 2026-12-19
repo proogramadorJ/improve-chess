@@ -149,6 +149,12 @@ impl AppConfig {
             .map(|d| d.config_dir().join("config.toml"))
     }
 
+    /// Pasta das engines baixadas pelo app (`engines/` no diretório de dados).
+    pub fn engines_dir() -> Option<PathBuf> {
+        ProjectDirs::from("com", "ImproveChess", "improve-chess")
+            .map(|d| d.data_dir().join("engines"))
+    }
+
     /// Caminho da base de partidas (`games.db` no diretório de dados do SO).
     /// `IC_DB=/caminho/games.db` usa outra base (testes, várias bases).
     pub fn database_path() -> Option<PathBuf> {

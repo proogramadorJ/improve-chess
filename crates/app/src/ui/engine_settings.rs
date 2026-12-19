@@ -43,6 +43,8 @@ pub enum EngineDialogOutcome {
     Open,
     Saved,
     Cancelled,
+    /// Baixar o Stockfish oficial (a janela continua aberta).
+    DownloadStockfish,
 }
 
 impl EngineDialog {
@@ -395,10 +397,15 @@ pub fn engine_window(
                 dialog.commit_path();
                 dialog.update_probe(ui.ctx());
             }
-            ui.hyperlink_to(
-                tr.download_stockfish,
-                "https://stockfishchess.org/download/",
-            );
+            ui.horizontal(|ui| {
+                if ui.button(tr.download_stockfish_button).clicked() {
+                    outcome = EngineDialogOutcome::DownloadStockfish;
+                }
+                ui.hyperlink_to(
+                    tr.download_stockfish,
+                    "https://stockfishchess.org/download/",
+                );
+            });
             ui.separator();
             ui.horizontal(|ui| {
                 if ui.button(tr.save).clicked() {

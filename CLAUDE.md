@@ -26,6 +26,7 @@ RUST_LOG=uci=trace cargo run                # mostra o tráfego UCI com a engine
 IC_SCREENSHOT=/tmp/shot.ppm cargo run -- arquivo.pgn   # grava a janela e fecha (só debug)
 IC_DEV_OPEN=engine cargo run                # abre direto a janela "Configurar engine" (só debug)
 IC_DEV_OPEN=promotion cargo run             # abre o seletor de promoção (só debug)
+IC_DEV_OPEN=download cargo run              # consulta o GitHub e mostra a confirmação do download (não baixa)
 IC_DEV_OPEN=analysis IC_DEV_PLY=31 cargo run -- arquivo.pgn  # vai ao lance 31 e inicia a análise (só debug)
 IC_DEV_OPEN=accounts cargo run              # abre "Minhas contas" (também: chess_com, game_list, database; só debug)
 IC_DB=/tmp/teste.db cargo run               # usa outra base de partidas (testes)
@@ -104,7 +105,9 @@ improve-chess (app, GUI egui/eframe)
   antigo `engine_path` é convertido ao carregar). `library.rs` é a coleção exibida na lista (arquivo aberto em memória ou a
   base, carregando cada partida sob demanda); `app/collection.rs` abre,
   importa e grava (partidas da base são salvas ao trocar de partida e ao
-  fechar). `online.rs` roda a importação online em uma
+  fechar). `engine_download.rs` baixa o Stockfish oficial (última versão do
+  GitHub, pacote escolhido por SO/CPU, `.tar.gz`/`.zip`) para `engines/` no
+  diretório de dados, só depois da confirmação do usuário. `online.rs` roda a importação online em uma
   thread (canal + `AtomicBool` de cancelamento); a GUI nunca bloqueia na rede.
   `i18n/` tem os textos da interface nos três idiomas (ver abaixo).
 

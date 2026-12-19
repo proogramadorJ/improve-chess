@@ -86,6 +86,8 @@ pub struct ImproveChessApp {
     board: BoardState,
 
     analyzer: Option<Analyzer>,
+    /// Download do Stockfish em andamento (ou a janela de confirmação).
+    download: Option<crate::engine_download::DownloadJob>,
     /// Engine sendo iniciada em outra thread (handshake UCI e opções).
     engine_start: Option<std::sync::mpsc::Receiver<Result<Analyzer, EngineError>>>,
     analysis_on: bool,
@@ -143,6 +145,7 @@ impl ImproveChessApp {
             scroll_to_current: false,
             analyzer: None,
             engine_start: None,
+            download: None,
             analysis_on: false,
             engine_error: None,
             dialogs: Dialogs::default(),
@@ -180,6 +183,8 @@ impl ImproveChessApp {
             Ok("game_list") => app.dialogs.game_list_open = true,
             Ok("database") => app.open_my_database(),
             Ok("tree") => app.side_tab = SideTab::Tree,
+            // Consulta a última versão no GitHub e mostra a confirmação (não baixa).
+            Ok("download") => app.start_download(&cc.egui_ctx),
             _ => {}
         }
         // Desenvolvimento: `IC_DEV_PLY=n` avança n lances na linha principal.
@@ -983,6 +988,7 @@ impl ImproveChessApp {
             match engine_settings::engine_window(ctx, tr, d) {
                 EngineDialogOutcome::Open => {}
                 EngineDialogOutcome::Cancelled => self.dialogs.engine = None,
+                EngineDialogOutcome::DownloadStockfish => self.start_download(ctx),
                 EngineDialogOutcome::Saved => {
                     self.config.engines = std::mem::take(&mut d.engines);
                     self.config.active_engine = d.active;
@@ -993,6 +999,55 @@ impl ImproveChessApp {
                     self.restart_engine(ctx);
                 }
             }
+        }
+    }
+
+    fn start_download(&mut self, ctx: &egui::Context) {
+        if self.download.is_some() {
+            return;
+        }
+        match AppConfig::engines_dir() {
+            Some(dir) => {
+                self.download = Some(crate::engine_download::DownloadJob::check(dir, ctx));
+            }
+            None => self.status = Some(self.tr().err_download_no_build.to_owned()),
+        }
+    }
+
+    /// Janela do download e instalação do Stockfish baixado.
+    fn show_download(&mut self, ctx: &egui::Context) {
+        use crate::ui::engine_download::{self, DownloadAction};
+        let Some(job) = &mut self.download else {
+            return;
+        };
+        if let Some(installed) = job.poll() {
+            let entry = crate::config::EngineEntry {
+                name: installed.name.clone(),
+                path: installed.path,
+                options: std::collections::BTreeMap::new(),
+            };
+            // Vale já, mesmo se a janela de engines for cancelada depois.
+            self.config.engines.push(entry.clone());
+            self.config.active_engine = self.config.engines.len() - 1;
+            self.save_config();
+            if let Some(d) = &mut self.dialogs.engine {
+                d.add_engine(entry);
+                d.active = d.engines.len() - 1;
+            }
+            self.notify((self.tr().download_done)(&installed.name));
+            self.restart_engine(ctx);
+        }
+        let Some(job) = &mut self.download else {
+            return;
+        };
+        match engine_download::window(ctx, self.config.language.strings(), job) {
+            Some(DownloadAction::Confirm) => job.confirm(ctx),
+            Some(DownloadAction::Cancel) => job.cancel(),
+            Some(DownloadAction::Close) => {
+                job.cancel();
+                self.download = None;
+            }
+            None => {}
         }
     }
 
@@ -1104,6 +1159,7 @@ impl eframe::App for ImproveChessApp {
         });
 
         self.show_dialogs(&ctx);
+        self.show_download(&ctx);
         self.show_toast(&ctx);
         self.update_title(&ctx);
         #[cfg(debug_assertions)]

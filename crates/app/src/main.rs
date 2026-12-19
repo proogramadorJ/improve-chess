@@ -7,6 +7,7 @@ mod app;
 mod config;
 #[cfg(debug_assertions)]
 mod dev_screenshot;
+mod engine_download;
 mod i18n;
 mod library;
 mod online;
