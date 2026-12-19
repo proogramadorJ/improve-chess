@@ -80,14 +80,36 @@ impl AppConfig {
         })
     }
 
-    /// Carrega a configuração; usa os padrões se o arquivo não existir ou for inválido.
+    /// Carrega a configuração; usa os padrões se o arquivo for inválido.
+    ///
+    /// Na primeira execução (arquivo inexistente), o idioma vem do sistema e a
+    /// configuração é gravada, para a escolha valer nas próximas vezes.
     pub fn load(path: &Path) -> Self {
         match std::fs::read_to_string(path) {
             Ok(text) => toml::from_str(&text).unwrap_or_else(|e| {
                 tracing::warn!("invalid config at {}: {e}", path.display());
                 Self::default()
             }),
-            Err(_) => Self::default(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let cfg = Self::first_run(Language::system());
+                if let Err(e) = cfg.save(path) {
+                    tracing::warn!("could not save config: {e:#}");
+                }
+                cfg
+            }
+            Err(e) => {
+                tracing::warn!("could not read config at {}: {e}", path.display());
+                Self::default()
+            }
+        }
+    }
+
+    /// Configuração inicial no idioma do sistema.
+    fn first_run(language: Language) -> Self {
+        tracing::info!("first run: interface language {language:?}");
+        Self {
+            language,
+            ..Self::default()
         }
     }
 
@@ -103,6 +125,22 @@ impl AppConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_run_saves_the_detected_language() {
+        let dir = std::env::temp_dir().join(format!("ic-cfg-test-{}", std::process::id()));
+        let path = dir.join("config.toml");
+        let _ = std::fs::remove_dir_all(&dir);
+        let first = AppConfig::load(&path);
+        assert_eq!(first.language, Language::system());
+        assert!(path.exists());
+        // Depois de salvo, a escolha do usuário vale (não é detectada de novo).
+        let mut cfg = first;
+        cfg.language = Language::Spanish;
+        cfg.save(&path).unwrap();
+        assert_eq!(AppConfig::load(&path).language, Language::Spanish);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn roundtrip() {

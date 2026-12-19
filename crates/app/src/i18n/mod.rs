@@ -38,6 +38,31 @@ impl Language {
         Language::Spanish,
     ];
 
+    /// Idioma da interface para uma etiqueta de idioma do sistema
+    /// (`pt-BR`, `pt_BR.UTF-8`, `es-419`, `en-US`...). Português de qualquer
+    /// região usa pt-BR; idiomas sem tradução devolvem `None`.
+    pub fn from_locale(tag: &str) -> Option<Self> {
+        let primary = tag
+            .split(['-', '_', '.', '@'])
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        match primary.as_str() {
+            "en" => Some(Language::English),
+            "pt" => Some(Language::PortugueseBrazil),
+            "es" => Some(Language::Spanish),
+            _ => None,
+        }
+    }
+
+    /// Idioma preferido do sistema operacional que a interface suporta
+    /// (inglês, se nenhum).
+    pub fn system() -> Self {
+        sys_locale::get_locales()
+            .find_map(|tag| Self::from_locale(&tag))
+            .unwrap_or_default()
+    }
+
     /// Nome do idioma escrito no próprio idioma (para o seletor).
     pub fn native_name(self) -> &'static str {
         match self {
@@ -343,6 +368,23 @@ impl Strings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn system_locale_tags_map_to_languages() {
+        for (tag, lang) in [
+            ("pt-BR", Some(Language::PortugueseBrazil)),
+            ("pt_BR.UTF-8", Some(Language::PortugueseBrazil)),
+            ("pt-PT", Some(Language::PortugueseBrazil)),
+            ("es-419", Some(Language::Spanish)),
+            ("es_ES@euro", Some(Language::Spanish)),
+            ("EN-us", Some(Language::English)),
+            ("de-DE", None),
+            ("C", None),
+            ("", None),
+        ] {
+            assert_eq!(Language::from_locale(tag), lang, "{tag}");
+        }
+    }
 
     #[test]
     fn english_is_default() {

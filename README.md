@@ -7,7 +7,8 @@ interface is inspired by ChessBase Reader, in a simpler form.
 Runs on **Linux, Windows and macOS**.
 
 The interface is available in **English** (default), **Brazilian Portuguese**
-and **Spanish** — choose it in *Settings → Language*.
+and **Spanish**. On first run it follows the system language (English if it is
+none of these); change it anytime in *Settings → Language*.
 
 ## Current features
 

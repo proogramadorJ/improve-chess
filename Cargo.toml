@@ -36,6 +36,7 @@ serde_json = "1"
 
 # Base de partidas. `bundled` compila o SQLite junto: nada a instalar em nenhum SO.
 rusqlite = { version = "0.44", features = ["bundled"] }
+sys-locale = "0.3"
 
 # Rede (APIs do Chess.com/Lichess). rustls com `ring`: sem OpenSSL nem CMake
 # em nenhuma das três plataformas.

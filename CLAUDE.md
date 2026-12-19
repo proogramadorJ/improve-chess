@@ -109,6 +109,9 @@ improve-chess (app, GUI egui/eframe)
 A interface **sempre** deve suportar os três idiomas: **inglês (padrão)**,
 **português do Brasil** e **espanhol**. O usuário escolhe em
 *Settings → Language*; a escolha fica em `config.toml` (`language = "en" | "pt-BR" | "es"`).
+Na primeira execução (sem `config.toml`), `Language::system()` usa o idioma do
+SO (crate `sys-locale`; português de qualquer região vira pt-BR, idiomas sem
+tradução viram inglês) e a configuração já é gravada.
 
 - Nenhum texto visível ao usuário pode ficar fixo no código: todo texto vem de
   `crate::i18n::Strings` (`self.tr()` no `app.rs`; os componentes de `ui/`
