@@ -11,6 +11,7 @@
 //! ```
 
 mod collection;
+mod tree;
 
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
@@ -43,6 +44,13 @@ const SHORTCUT_OPEN: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND
 const SHORTCUT_SAVE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
 const SHORTCUT_NEW: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::N);
 
+/// Abas do painel abaixo da notação.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SideTab {
+    Engine,
+    Tree,
+}
+
 #[derive(Debug)]
 pub struct ImproveChessApp {
     config: AppConfig,
@@ -63,6 +71,10 @@ pub struct ImproveChessApp {
     saved_pgn: String,
     /// Aviso temporário (mensagem e quando apareceu).
     toast: Option<(String, Instant)>,
+    /// Aba do painel inferior direito.
+    side_tab: SideTab,
+    tree_cache: Option<tree::TreeCache>,
+    my_sides: Option<tree::MySides>,
     list: GameListState,
     /// Importação online em andamento.
     import_job: Option<ImportJob>,
@@ -118,6 +130,9 @@ impl ImproveChessApp {
             game_db_id: None,
             saved_pgn: String::new(),
             toast: None,
+            side_tab: SideTab::Engine,
+            tree_cache: None,
+            my_sides: None,
             list: GameListState::default(),
             import_job: None,
             game: Game::new(),
@@ -160,6 +175,7 @@ impl ImproveChessApp {
             }
             Ok("game_list") => app.dialogs.game_list_open = true,
             Ok("database") => app.open_my_database(),
+            Ok("tree") => app.side_tab = SideTab::Tree,
             _ => {}
         }
         // Desenvolvimento: `IC_DEV_PLY=n` avança n lances na linha principal.
@@ -949,16 +965,30 @@ impl eframe::App for ImproveChessApp {
             .show(ui, |ui| {
                 egui::Panel::bottom("engine")
                     .resizable(true)
-                    .default_size(220.0)
+                    .default_size(260.0)
                     .min_size(120.0)
                     .show(ui, |ui| {
                         ui.add_space(4.0);
                         let tr = self.tr();
-                        let error = self.engine_error.as_ref().map(|e| tr.engine_error(e));
-                        let action =
-                            engine_panel::show(ui, tr, self.analyzer.as_ref(), error.as_deref());
-                        if let Some(a) = action {
-                            self.handle_engine_action(a, &ctx);
+                        ui.horizontal(|ui| {
+                            ui.selectable_value(&mut self.side_tab, SideTab::Engine, tr.tab_engine);
+                            ui.selectable_value(&mut self.side_tab, SideTab::Tree, tr.tab_tree);
+                        });
+                        ui.separator();
+                        match self.side_tab {
+                            SideTab::Engine => {
+                                let error = self.engine_error.as_ref().map(|e| tr.engine_error(e));
+                                let action = engine_panel::show(
+                                    ui,
+                                    tr,
+                                    self.analyzer.as_ref(),
+                                    error.as_deref(),
+                                );
+                                if let Some(a) = action {
+                                    self.handle_engine_action(a, &ctx);
+                                }
+                            }
+                            SideTab::Tree => self.show_tree(ui),
                         }
                     });
 

@@ -33,6 +33,8 @@ pub struct AppConfig {
     pub profile: PlayerProfile,
     /// Gira o tabuleiro para o lado do usuário ao abrir uma partida dele.
     pub orient_to_me: bool,
+    /// Partidas usadas na árvore de aberturas.
+    pub tree_filter: crate::ui::opening_tree::TreeFilter,
 }
 
 impl Default for AppConfig {
@@ -49,6 +51,7 @@ impl Default for AppConfig {
             last_dir: None,
             profile: PlayerProfile::default(),
             orient_to_me: true,
+            tree_filter: crate::ui::opening_tree::TreeFilter::default(),
         }
     }
 }

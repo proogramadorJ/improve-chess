@@ -115,7 +115,11 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [x] Duplo clique na lista abre a partida e fecha a lista; aviso ao importar
 - [ ] Excluir partidas da base (com confirmação)
 - [ ] Várias bases (abrir/criar outro `.db`)
-- [ ] Árvore de aberturas a partir das próprias partidas (tabela `positions` já pronta)
+- [x] Árvore de aberturas a partir das próprias partidas (aba ao lado da engine;
+  filtros: todas, minhas, minhas de brancas/pretas)
+- [ ] Árvore: abrir a lista com as partidas que passam pela posição
+- [ ] Árvore: filtro por ritmo (bullet, blitz, rápida) e por período
+- [ ] Ícone também no executável do Windows (recurso `.ico`) e arquivo `.desktop` no Linux
 - [ ] Busca por posição
 - [ ] Treino: "encontre o melhor lance" a partir dos próprios erros
 - [ ] Repetição espaçada de posições críticas

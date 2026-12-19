@@ -148,6 +148,31 @@ pub const STRINGS: Strings = Strings {
     col_opening: "Apertura",
     all_openings: "Todas las aperturas",
     opening_unknown: "Sin apertura indicada",
+    tab_engine: "Motor",
+    tab_tree: "Árbol de aperturas",
+    tree_filter_all: "Todas las partidas",
+    tree_filter_mine: "Mis partidas",
+    tree_filter_mine_white: "Mis partidas con blancas",
+    tree_filter_mine_black: "Mis partidas con negras",
+    tree_total: |n| {
+        if n == 1 {
+            "1 partida en esta posición".to_owned()
+        } else {
+            format!("{n} partidas en esta posición")
+        }
+    },
+    tree_col_move: "Jugada",
+    tree_col_games: "Partidas",
+    tree_col_results: "Resultados",
+    tree_col_score: "Puntos",
+    tree_col_last: "Última vez",
+    tree_results_hint_white: "Victorias de blancas / tablas / victorias de negras",
+    tree_results_hint_mine: "Tus victorias / tablas / derrotas",
+    tree_play_hint: "Jugar esta jugada en el tablero",
+    tree_empty: "Ninguna partida de tu base llega a esta posición.",
+    tree_beyond_index: "El árbol cubre las primeras 30 jugadas de cada partida.",
+    tree_no_store: "El árbol de aperturas usa tu base de partidas, que no se pudo abrir.",
+    tree_need_profile: "Añade tus cuentas o nombres en PGN para que el árbol encuentre tus partidas.",
     my_database: "Mi base",
     open_my_database: "Mi base…",
     tb_database: "Base",

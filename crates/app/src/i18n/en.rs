@@ -144,6 +144,31 @@ pub const STRINGS: Strings = Strings {
     col_opening: "Opening",
     all_openings: "All openings",
     opening_unknown: "No opening info",
+    tab_engine: "Engine",
+    tab_tree: "Opening tree",
+    tree_filter_all: "All games",
+    tree_filter_mine: "My games",
+    tree_filter_mine_white: "My games as White",
+    tree_filter_mine_black: "My games as Black",
+    tree_total: |n| {
+        if n == 1 {
+            "1 game in this position".to_owned()
+        } else {
+            format!("{n} games in this position")
+        }
+    },
+    tree_col_move: "Move",
+    tree_col_games: "Games",
+    tree_col_results: "Results",
+    tree_col_score: "Score",
+    tree_col_last: "Last played",
+    tree_results_hint_white: "White wins / draws / Black wins",
+    tree_results_hint_mine: "Your wins / draws / losses",
+    tree_play_hint: "Play this move on the board",
+    tree_empty: "No game in your database reaches this position.",
+    tree_beyond_index: "The tree covers the first 30 moves of each game.",
+    tree_no_store: "The opening tree uses your game database, which could not be opened.",
+    tree_need_profile: "Add your accounts or PGN names so the tree can find your games.",
     my_database: "My database",
     open_my_database: "My database…",
     tb_database: "Database",

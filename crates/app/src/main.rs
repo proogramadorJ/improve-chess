@@ -26,8 +26,19 @@ fn main() -> Result<()> {
     // Um arquivo PGN pode ser passado na linha de comando: `improve-chess partida.pgn`.
     let initial_file = std::env::args_os().nth(1).map(std::path::PathBuf::from);
 
+    // Ícone da janela (gerado por `assets/icon/make_icon.py`).
+    let icon =
+        eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon/icon-256.png"))
+            .map_err(|e| tracing::warn!("invalid window icon: {e}"))
+            .ok();
+    let mut viewport = egui::ViewportBuilder::default()
+        // No Wayland o ícone vem do arquivo .desktop com este id.
+        .with_app_id("improve-chess");
+    if let Some(icon) = icon {
+        viewport = viewport.with_icon(icon);
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
+        viewport: viewport
             .with_title("Improve Chess")
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([800.0, 560.0]),

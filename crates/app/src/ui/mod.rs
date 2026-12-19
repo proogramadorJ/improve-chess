@@ -8,3 +8,4 @@ pub mod eval_bar;
 pub mod game_list;
 pub mod notation;
 pub mod online_import;
+pub mod opening_tree;

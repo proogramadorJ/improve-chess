@@ -11,7 +11,6 @@ use ic_core::{
 };
 use ic_import::pgn::{read_pgn_str, write_pgn};
 use rusqlite::{Connection, OptionalExtension, params};
-use shakmaty::Chess;
 
 use crate::{DbError, INDEXED_PLIES, schema};
 
@@ -67,21 +66,10 @@ pub struct InsertOutcome {
     pub existing: usize,
 }
 
-/// Estatística de um lance em uma posição (árvore de aberturas).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MoveStat {
-    /// Lance em UCI (`e2e4`).
-    pub uci: String,
-    pub games: u32,
-    pub white_wins: u32,
-    pub draws: u32,
-    pub black_wins: u32,
-}
-
 /// Conexão com a base de partidas.
 #[derive(Debug)]
 pub struct GameStore {
-    conn: Connection,
+    pub(crate) conn: Connection,
 }
 
 fn now() -> i64 {
@@ -161,6 +149,20 @@ impl GameStore {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         schema::migrate(&mut conn)?;
         Ok(Self { conn })
+    }
+
+    /// Muda sempre que a base muda (por esta conexão ou por outra, como a
+    /// thread de importação). Serve para invalidar caches.
+    pub fn revision(&self) -> u64 {
+        let others: i64 = self
+            .conn
+            .query_row("PRAGMA data_version", [], |r| r.get(0))
+            .unwrap_or(0);
+        let others = others.cast_unsigned();
+        self.conn
+            .total_changes()
+            .wrapping_mul(1 << 32)
+            .wrapping_add(others)
     }
 
     pub fn count(&self) -> Result<usize, DbError> {
@@ -344,31 +346,6 @@ impl GameStore {
         )?;
         Ok(())
     }
-
-    /// Lances jogados a partir de `pos` nas partidas da base, do mais jogado
-    /// para o menos jogado, com os resultados.
-    pub fn position_stats(&self, pos: &Chess) -> Result<Vec<MoveStat>, DbError> {
-        // A chave é guardada como i64 (bits do u64).
-        let key = position_key(pos).cast_signed();
-        let mut stmt = self.conn.prepare(
-            "SELECT p.next_mv, COUNT(*),
-                    SUM(g.result = '1-0'), SUM(g.result = '1/2-1/2'), SUM(g.result = '0-1')
-             FROM positions p JOIN games g ON g.id = p.game_id
-             WHERE p.key = ?1 AND p.next_mv IS NOT NULL
-             GROUP BY p.next_mv
-             ORDER BY COUNT(*) DESC, p.next_mv",
-        )?;
-        let rows = stmt.query_map([key], |r| {
-            Ok(MoveStat {
-                uci: r.get(0)?,
-                games: r.get(1)?,
-                white_wins: r.get(2)?,
-                draws: r.get(3)?,
-                black_wins: r.get(4)?,
-            })
-        })?;
-        Ok(rows.collect::<Result<_, _>>()?)
-    }
 }
 
 /// Colunas derivadas de uma partida.
@@ -503,44 +480,6 @@ mod tests {
             db.update_game(999, &g),
             Err(DbError::NotFound(999))
         ));
-    }
-
-    #[test]
-    fn position_stats_count_moves_and_results() {
-        let mut db = GameStore::open_in_memory().unwrap();
-        db.insert_games(
-            &[
-                game("A", "1-0", &["e4", "e5"]),
-                game("B", "0-1", &["e4", "c5"]),
-                game("C", "1/2-1/2", &["d4", "d5"]),
-            ],
-            Source::Pgn,
-        )
-        .unwrap();
-        let stats = db.position_stats(&Chess::default()).unwrap();
-        assert_eq!(
-            stats[0],
-            MoveStat {
-                uci: "e2e4".into(),
-                games: 2,
-                white_wins: 1,
-                draws: 0,
-                black_wins: 1,
-            }
-        );
-        assert_eq!(stats[1].uci, "d2d4");
-        assert_eq!(stats[1].draws, 1);
-
-        // Apagar a partida remove as posições dela.
-        let id = db.summaries().unwrap()[0].id;
-        db.delete_game(id).unwrap();
-        let total: u32 = db
-            .position_stats(&Chess::default())
-            .unwrap()
-            .iter()
-            .map(|s| s.games)
-            .sum();
-        assert_eq!(total, 2);
     }
 
     #[test]

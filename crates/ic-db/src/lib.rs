@@ -9,15 +9,17 @@
 //!   resultado e lances. Importar de novo não duplica.
 //! - **Posições**: as posições da linha principal (até [`INDEXED_PLIES`]) ficam
 //!   na tabela `positions`, com o lance jogado em cada uma — a base da árvore
-//!   de aberturas ([`GameStore::position_stats`]).
+//!   de aberturas ([`GameStore::opening_tree`]).
 //! - **Versões do esquema**: `PRAGMA user_version`; ver [`schema`].
 
 mod error;
 mod schema;
 mod store;
+mod tree;
 
 pub use error::DbError;
-pub use store::{GameStore, GameSummary, InsertOutcome, MoveStat, Source, game_key};
+pub use store::{GameStore, GameSummary, InsertOutcome, Source, game_key};
+pub use tree::TreeMove;
 
 /// Meios-lances da linha principal indexados na tabela de posições.
 pub const INDEXED_PLIES: u32 = 60;

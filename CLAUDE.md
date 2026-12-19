@@ -29,6 +29,8 @@ IC_DEV_OPEN=promotion cargo run             # abre o seletor de promoção (só 
 IC_DEV_OPEN=analysis IC_DEV_PLY=31 cargo run -- arquivo.pgn  # vai ao lance 31 e inicia a análise (só debug)
 IC_DEV_OPEN=accounts cargo run              # abre "Minhas contas" (também: chess_com, game_list, database; só debug)
 IC_DB=/tmp/teste.db cargo run               # usa outra base de partidas (testes)
+IC_DEV_OPEN=tree IC_DEV_PLY=2 cargo run -- arquivo.pgn  # abre a aba da árvore de aberturas (só debug)
+python3 assets/icon/make_icon.py            # regera o ícone (Pillow)
 IC_DEV_OPEN=chess_com IC_DEV_USER=hikaru IC_SCREENSHOT_WAIT=20 IC_SCREENSHOT=/tmp/s.ppm cargo run  # importa o último mês e captura
 cargo test -p ic-import -- --ignored        # teste contra a API real do Chess.com (rede)
 ```
@@ -85,7 +87,8 @@ improve-chess (app, GUI egui/eframe)
   único evita duplicatas (`Link` do Chess.com, `Site` do Lichess ou hash do
   PGN). `positions` guarda a chave Zobrist dos primeiros `INDEXED_PLIES`
   meios-lances da linha principal (base da árvore de aberturas,
-  `position_stats`); `import_marks` guarda o último mês importado por
+  `tree::opening_tree`, que conta resultados pela perspectiva pedida e
+  filtra partidas); `import_marks` guarda o último mês importado por
   usuário (importação incremental). Migrações por `PRAGMA user_version` em
   `schema.rs`: **nunca altere uma migração publicada**, acrescente outra.
 - **`improve-chess`** (`crates/app`) — `app.rs` tem o estado e o layout;
