@@ -88,7 +88,13 @@ fn mock_engine_entry() {
                     multipv = v.trim().parse().unwrap();
                 }
             }
-            Some("position") => white_to_move = line.contains(" w "),
+            Some("position") => {
+                // `startpos`/`fen ... w|b` + número de lances depois de `moves`.
+                let (base, moves) = line.split_once(" moves ").unwrap_or((&line, ""));
+                let start_white = base.contains("startpos") || base.contains(" w ");
+                let odd = moves.split_whitespace().count() % 2 == 1;
+                white_to_move = start_white != odd;
+            }
             Some("go") => {
                 searching = true;
                 let moves: &[&str] = if white_to_move {

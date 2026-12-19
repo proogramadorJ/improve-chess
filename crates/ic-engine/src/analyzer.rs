@@ -34,6 +34,75 @@ impl Default for AnalysisSettings {
     }
 }
 
+/// Posição a analisar, com o histórico de lances desde a posição inicial.
+///
+/// Enviada como `position startpos moves ...` (ou `position fen ... moves ...`
+/// se a partida começa em outra posição): assim a engine conhece as posições
+/// anteriores e aplica a regra de repetição e a dos 50 lances.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchPosition {
+    /// FEN da posição inicial; `None` = posição inicial padrão.
+    start: Option<String>,
+    moves: Vec<UciMove>,
+    /// Posição depois de todos os lances.
+    position: Chess,
+}
+
+impl SearchPosition {
+    /// A partir da posição `start` e dos lances jogados nela. Lances
+    /// ilegais encerram o histórico (a posição fica a do último lance válido).
+    pub fn new(start: &Chess, moves: impl IntoIterator<Item = UciMove>) -> Self {
+        let mut position = start.clone();
+        let mut valid = Vec::new();
+        for uci in moves {
+            let Ok(mv) = uci.to_move(&position) else {
+                tracing::warn!("illegal move {uci} in history; truncating");
+                break;
+            };
+            position.play_unchecked(mv);
+            valid.push(uci);
+        }
+        let start = (*start != Chess::default()).then(|| ic_core::fen::to_fen(start));
+        Self {
+            start,
+            moves: valid,
+            position,
+        }
+    }
+
+    /// Posição final (a que a engine analisa).
+    pub fn position(&self) -> &Chess {
+        &self.position
+    }
+
+    /// Comando UCI `position ...`.
+    pub fn command(&self) -> String {
+        let mut cmd = match &self.start {
+            None => "position startpos".to_owned(),
+            Some(fen) => format!("position fen {fen}"),
+        };
+        if !self.moves.is_empty() {
+            cmd.push_str(" moves");
+            for m in &self.moves {
+                cmd.push(' ');
+                cmd.push_str(&m.to_string());
+            }
+        }
+        cmd
+    }
+}
+
+impl From<Chess> for SearchPosition {
+    /// Só a posição, sem histórico (enviada como FEN).
+    fn from(position: Chess) -> Self {
+        Self {
+            start: Some(ic_core::fen::to_fen(&position)),
+            moves: Vec::new(),
+            position,
+        }
+    }
+}
+
 /// Uma linha de análise (uma entrada de MultiPV).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnalysisLine {
@@ -67,10 +136,10 @@ pub struct Analyzer {
     /// `stop` já foi enviado para a busca em andamento.
     stop_sent: bool,
     /// Próxima posição a analisar quando a busca atual terminar.
-    pending: Option<Chess>,
+    pending: Option<SearchPosition>,
     /// MultiPV a aplicar quando a engine estiver ociosa.
     pending_multipv: Option<u32>,
-    position: Option<Chess>,
+    position: Option<SearchPosition>,
     lines: Vec<AnalysisLine>,
     terminated: bool,
 }
@@ -110,6 +179,11 @@ impl Analyzer {
 
     /// Posição atualmente analisada.
     pub fn position(&self) -> Option<&Chess> {
+        self.position.as_ref().map(SearchPosition::position)
+    }
+
+    /// Posição analisada, com o histórico enviado à engine.
+    pub fn search(&self) -> Option<&SearchPosition> {
         self.position.as_ref()
     }
 
@@ -124,7 +198,8 @@ impl Analyzer {
     }
 
     /// Começa (ou troca) a análise para `position`.
-    pub fn analyze(&mut self, position: Chess) -> Result<(), EngineError> {
+    pub fn analyze(&mut self, position: impl Into<SearchPosition>) -> Result<(), EngineError> {
+        let position = position.into();
         if self.awaiting_bestmove {
             // Recomeça quando o `bestmove` da busca atual chegar.
             self.pending = Some(position);
@@ -176,13 +251,12 @@ impl Analyzer {
         Ok(())
     }
 
-    fn start(&mut self, position: Chess) -> Result<(), EngineError> {
+    fn start(&mut self, position: SearchPosition) -> Result<(), EngineError> {
         debug_assert!(!self.awaiting_bestmove, "só uma busca por vez");
         if let Some(multipv) = self.pending_multipv.take() {
             self.engine.set_option("MultiPV", multipv)?;
         }
-        let fen = ic_core::fen::to_fen(&position);
-        self.engine.send(&format!("position fen {fen}"))?;
+        self.engine.send(&position.command())?;
         self.engine.send("go infinite")?;
         self.awaiting_bestmove = true;
         self.stop_sent = false;
@@ -230,8 +304,7 @@ impl Analyzer {
     }
 
     fn apply_info(&mut self, info: &UciInfo) -> bool {
-        let (Some(depth), Some(score), Some(pos)) =
-            (info.depth, info.score, self.position.as_ref())
+        let (Some(depth), Some(score), Some(pos)) = (info.depth, info.score, self.position())
         else {
             return false;
         };
@@ -282,6 +355,29 @@ mod tests {
             .filter_map(|m| m.parse().ok())
             .collect();
         assert_eq!(pv_to_san(&Chess::default(), &pv), ["e4", "e5", "Nf3"]);
+    }
+
+    fn ucis(moves: &[&str]) -> Vec<UciMove> {
+        moves.iter().map(|m| m.parse().unwrap()).collect()
+    }
+
+    #[test]
+    fn search_position_sends_the_move_history() {
+        let s = SearchPosition::new(&Chess::default(), ucis(&["e2e4", "e7e5", "g1f3"]));
+        assert_eq!(s.command(), "position startpos moves e2e4 e7e5 g1f3");
+        assert!(s.position().turn().is_black());
+        assert_eq!(
+            SearchPosition::new(&Chess::default(), []).command(),
+            "position startpos"
+        );
+        // Partida que começa em outra posição: FEN + lances.
+        let fen = "8/1k2P3/8/8/8/8/8/4K3 w - - 0 1";
+        let start = ic_core::fen::parse_fen(fen).unwrap();
+        let s = SearchPosition::new(&start, ucis(&["e7e8q"]));
+        assert_eq!(s.command(), format!("position fen {fen} moves e7e8q"));
+        // Lance ilegal corta o histórico.
+        let s = SearchPosition::new(&Chess::default(), ucis(&["e2e4", "e2e4"]));
+        assert_eq!(s.command(), "position startpos moves e2e4");
     }
 
     #[test]

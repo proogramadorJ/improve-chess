@@ -77,7 +77,8 @@ improve-chess (app, GUI egui/eframe)
   `ureq` + `rustls` com `ring` (sem OpenSSL/CMake em nenhum SO).
 - **`ic-engine`** — `uci` (parser puro, testável), `process::EngineProcess`
   (processo + thread leitora + `mpsc`; um `Notifier` acorda a GUI),
-  `analyzer::Analyzer` (análise contínua com **no máximo uma busca por vez**:
+  `analyzer::Analyzer` (recebe `SearchPosition` = posição inicial + lances,
+  enviada como `position startpos moves ...` para valer a regra de repetição; análise contínua com **no máximo uma busca por vez**:
   nunca envie `go` ou `setoption` enquanto o `bestmove` da busca anterior não
   chegou — o Stockfish trava com `go` durante `go infinite` e responde
   `readyok` *antes* do `bestmove`, então `isready` não indica fim de busca), `discovery` (procura o Stockfish por SO), `probe` (identifica

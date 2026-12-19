@@ -75,7 +75,7 @@ Legenda: `[x]` feito · `[ ]` pendente. Marque os itens conforme forem concluíd
 - [x] Painel "Kibitzer": avaliação, profundidade, nós/s, linhas em SAN numeradas
 - [x] Seta do melhor lance no tabuleiro
 - [x] Teste de integração com engine UCI simulada (roda nas 3 plataformas)
-- [ ] Enviar `position startpos moves ...` (preserva histórico para regra de repetição)
+- [x] Enviar `position startpos moves ...` (preserva histórico para regra de repetição)
 - [x] Clicar em um lance de uma linha da engine insere a variante até ele na partida
 - [x] Corrigido: mudar o nº de linhas e ligar/desligar a engine travava o Stockfish
 - [x] Barra de avaliação vertical ao lado do tabuleiro (exibir/ocultar em *Board*, segue o giro do tabuleiro)

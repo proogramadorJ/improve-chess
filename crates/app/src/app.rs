@@ -18,7 +18,7 @@ use std::{path::PathBuf, sync::Arc, time::Instant};
 use egui::{Key, KeyboardShortcut, Modifiers};
 use ic_core::{Game, NodeId, opening_book::opening_at};
 use ic_db::GameStore;
-use ic_engine::{Analyzer, EngineError, EngineProcess};
+use ic_engine::{Analyzer, EngineError, EngineProcess, SearchPosition};
 use ic_import::pgn;
 use shakmaty::{Move, uci::UciMove};
 
@@ -334,6 +334,16 @@ impl ImproveChessApp {
         }
     }
 
+    /// Posição atual com os lances desde o início (para a regra de repetição).
+    fn search_position(&self) -> SearchPosition {
+        let moves = self
+            .game
+            .path_to(self.current)
+            .into_iter()
+            .filter_map(|n| self.game.node(n).uci());
+        SearchPosition::new(self.game.position(NodeId::ROOT), moves)
+    }
+
     fn stop_engine(&mut self) {
         self.analysis_on = false;
         self.analyzer = None; // `Drop` encerra o processo.
@@ -350,11 +360,15 @@ impl ImproveChessApp {
             return;
         }
         if self.analysis_on {
-            let pos = self.game.position(self.current);
-            // Só reinicia quando a posição muda: em mate/afogamento a engine
-            // responde `bestmove (none)` na hora e não queremos repetir o `go`.
-            if analyzer.position() != Some(pos)
-                && let Err(e) = analyzer.analyze(pos.clone())
+            let search = self.search_position();
+            let Some(analyzer) = &mut self.analyzer else {
+                return;
+            };
+            // Só reinicia quando a posição (ou o caminho até ela) muda: em
+            // mate/afogamento a engine responde `bestmove (none)` na hora e não
+            // queremos repetir o `go`.
+            if analyzer.search() != Some(&search)
+                && let Err(e) = analyzer.analyze(search)
             {
                 self.engine_error = Some(e);
             }
@@ -371,14 +385,10 @@ impl ImproveChessApp {
                     {
                         self.engine_error = Some(e);
                     }
-                } else if self.start_engine(ctx)
-                    && let Some(a) = &mut self.analyzer
-                {
+                } else if self.start_engine(ctx) {
+                    // A busca começa no `poll_engine` do próximo quadro.
                     self.analysis_on = true;
-                    let pos = self.game.position(self.current).clone();
-                    if let Err(e) = a.analyze(pos) {
-                        self.engine_error = Some(e);
-                    }
+                    ctx.request_repaint();
                 }
             }
             EngineAction::MoreLines | EngineAction::FewerLines => {

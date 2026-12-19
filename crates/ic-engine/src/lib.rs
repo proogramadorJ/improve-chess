@@ -13,7 +13,7 @@ pub mod probe;
 pub mod process;
 pub mod uci;
 
-pub use analyzer::{AnalysisLine, AnalysisSettings, Analyzer};
+pub use analyzer::{AnalysisLine, AnalysisSettings, Analyzer, SearchPosition};
 pub use error::EngineError;
 pub use probe::EngineId;
 pub use process::{EngineEvent, EngineProcess};
