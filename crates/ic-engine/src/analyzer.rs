@@ -146,7 +146,31 @@ pub struct Analyzer {
 
 impl Analyzer {
     /// Cria o analisador e aplica as configurações à engine.
-    pub fn new(mut engine: EngineProcess, settings: AnalysisSettings) -> Result<Self, EngineError> {
+    pub fn new(engine: EngineProcess, settings: AnalysisSettings) -> Result<Self, EngineError> {
+        Self::with_options(engine, settings, &[])
+    }
+
+    /// Como [`Self::new`], aplicando antes as opções escolhidas pelo usuário
+    /// (nome, valor). Opções que a engine não declarou são ignoradas, e os
+    /// valores são ajustados ao tipo declarado.
+    pub fn with_options(
+        mut engine: EngineProcess,
+        settings: AnalysisSettings,
+        options: &[(String, String)],
+    ) -> Result<Self, EngineError> {
+        for (name, value) in options {
+            let declared = engine
+                .options()
+                .iter()
+                .find(|o| o.name.eq_ignore_ascii_case(name) && !o.is_managed())
+                .cloned();
+            let normalized = declared.and_then(|o| o.normalize(value).map(|v| (o.name, v)));
+            if let Some((name, value)) = normalized {
+                engine.set_option(&name, value)?;
+            } else {
+                tracing::warn!("ignoring unknown or invalid option {name} = {value}");
+            }
+        }
         engine.set_option("Threads", settings.threads)?;
         engine.set_option("Hash", settings.hash_mb)?;
         engine.set_option("MultiPV", settings.multipv)?;

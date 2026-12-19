@@ -80,7 +80,9 @@ fn mock_engine_entry() {
             continue;
         };
         match line.split_whitespace().next() {
-            Some("uci") => say("id name MockFish 1.0\nid author Testes\nuciok"),
+            Some("uci") => say("id name MockFish 1.0\nid author Testes\n\
+                 option name Threads type spin default 1 min 1 max 64\n\
+                 option name Skill Level type spin default 20 min 0 max 20\nuciok"),
             Some("isready") => say("readyok"),
             Some("setoption" | "go") if searching => hung = true,
             Some("setoption") => {
@@ -149,6 +151,9 @@ fn probe_reads_name_and_version() {
     let id = ic_engine::probe::probe_command(mock_command()).unwrap();
     assert_eq!(id.name_and_version(), ("MockFish", Some("1.0")));
     assert_eq!(id.author, "Testes");
+    let names: Vec<&str> = id.options.iter().map(|o| o.name.as_str()).collect();
+    assert_eq!(names, ["Threads", "Skill Level"]);
+    assert!(id.options[0].is_managed() && !id.options[1].is_managed());
 }
 
 #[test]

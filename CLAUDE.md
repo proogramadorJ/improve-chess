@@ -81,7 +81,9 @@ improve-chess (app, GUI egui/eframe)
   enviada como `position startpos moves ...` para valer a regra de repetição; análise contínua com **no máximo uma busca por vez**:
   nunca envie `go` ou `setoption` enquanto o `bestmove` da busca anterior não
   chegou — o Stockfish trava com `go` durante `go infinite` e responde
-  `readyok` *antes* do `bestmove`, então `isready` não indica fim de busca), `discovery` (procura o Stockfish por SO), `probe` (identifica
+  `readyok` *antes* do `bestmove`, então `isready` não indica fim de busca), `options` (lê `option name ... type ...`; Threads/Hash/MultiPV/Ponder e `UCI_*`
+  ficam com o app, as demais aparecem na janela de engines e são aplicadas por
+  `Analyzer::with_options`), `discovery` (procura o Stockfish por SO), `probe` (identifica
   nome/versão/autor via handshake UCI; bloqueante, chamar fora da thread da GUI).
 - **`ic-db`** — `GameStore` (SQLite via `rusqlite` com `bundled`, sem
   dependência do sistema). Cada partida é guardada como PGN + colunas
@@ -98,7 +100,8 @@ improve-chess (app, GUI egui/eframe)
   `dialogs`, `game_list`, `online_import`, `accounts`), que **não alteram o estado diretamente**: devolvem uma ação
   (`NotationAction`, `EngineAction`, `Option<Move>`) que o `app.rs` aplica.
   `config.rs` persiste a configuração em TOML no diretório do SO (`directories`),
-  inclusive o perfil do jogador. `library.rs` é a coleção exibida na lista (arquivo aberto em memória ou a
+  inclusive o perfil do jogador e as engines (`engines` + `active_engine`; o
+  antigo `engine_path` é convertido ao carregar). `library.rs` é a coleção exibida na lista (arquivo aberto em memória ou a
   base, carregando cada partida sob demanda); `app/collection.rs` abre,
   importa e grava (partidas da base são salvas ao trocar de partida e ao
   fechar). `online.rs` roda a importação online em uma

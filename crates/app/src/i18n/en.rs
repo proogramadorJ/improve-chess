@@ -74,8 +74,6 @@ pub const STRINGS: Strings = Strings {
     executable_hint: "empty = detect automatically",
     browse: "Browse…",
     stockfish_executable: "Stockfish executable",
-    detected: "Detected:",
-    not_found_on_path: "Stockfish not found on the PATH",
     engine: "Engine:",
     identifying: "Identifying…",
     version: "Version:",
@@ -144,6 +142,25 @@ pub const STRINGS: Strings = Strings {
     col_opening: "Opening",
     all_openings: "All openings",
     opening_unknown: "No opening info",
+    engines_list: "Engines",
+    engine_in_use: "in use",
+    add_engine: "Add engine…",
+    add_detected: "Add detected Stockfish",
+    remove_engine: "Remove",
+    use_engine: "Use this engine",
+    engine_name: "Name",
+    no_engines: "No engine yet. Add one or download Stockfish.",
+    uci_options: "Engine options (UCI)",
+    options_after_probe: "The options appear once the engine is identified.",
+    no_uci_options: "This engine declares no other options.",
+    option_default: |v| {
+        if v.is_empty() {
+            "Default: (empty)".to_owned()
+        } else {
+            format!("Default: {v}")
+        }
+    },
+    reset_options: "Restore defaults",
     engine_starting: "Starting the engine…",
     tree_open_games: "Show games",
     tree_open_games_hint: "List the games that reach this position (with the current filter)",

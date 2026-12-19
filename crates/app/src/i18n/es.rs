@@ -78,8 +78,6 @@ pub const STRINGS: Strings = Strings {
     executable_hint: "vacío = detectar automáticamente",
     browse: "Buscar…",
     stockfish_executable: "Ejecutable de Stockfish",
-    detected: "Detectado:",
-    not_found_on_path: "Stockfish no encontrado en el PATH",
     engine: "Motor:",
     identifying: "Identificando…",
     version: "Versión:",
@@ -148,6 +146,25 @@ pub const STRINGS: Strings = Strings {
     col_opening: "Apertura",
     all_openings: "Todas las aperturas",
     opening_unknown: "Sin apertura indicada",
+    engines_list: "Motores",
+    engine_in_use: "en uso",
+    add_engine: "Añadir motor…",
+    add_detected: "Añadir el Stockfish detectado",
+    remove_engine: "Quitar",
+    use_engine: "Usar este motor",
+    engine_name: "Nombre",
+    no_engines: "Ningún motor todavía. Añade uno o descarga Stockfish.",
+    uci_options: "Opciones del motor (UCI)",
+    options_after_probe: "Las opciones aparecen cuando se identifica el motor.",
+    no_uci_options: "Este motor no declara otras opciones.",
+    option_default: |v| {
+        if v.is_empty() {
+            "Predeterminado: (vacío)".to_owned()
+        } else {
+            format!("Predeterminado: {v}")
+        }
+    },
+    reset_options: "Restaurar valores predeterminados",
     engine_starting: "Iniciando el motor…",
     tree_open_games: "Ver partidas",
     tree_open_games_hint: "Listar las partidas que llegan a esta posición (con el filtro actual)",

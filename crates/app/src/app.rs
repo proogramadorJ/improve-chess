@@ -31,8 +31,9 @@ use crate::{
     ui::{
         accounts,
         board::{self, Arrow, BoardState},
-        dialogs::{self, Dialogs, EngineDialog, EngineDialogOutcome, TextDialog, TextOutcome},
+        dialogs::{self, Dialogs, TextDialog, TextOutcome},
         engine_panel::{self, EngineAction},
+        engine_settings::{self, EngineDialog, EngineDialogOutcome},
         eval_bar::{self, Evaluation},
         game_list::{self, GameListState},
         notation::{self, NotationAction},
@@ -310,12 +311,7 @@ impl ImproveChessApp {
         if self.analyzer.is_some() || self.engine_start.is_some() {
             return true;
         }
-        let Some(path) = self
-            .config
-            .engine_path
-            .clone()
-            .or_else(ic_engine::discovery::find_stockfish)
-        else {
+        let Some(entry) = self.config.active_engine() else {
             self.engine_error = Some(EngineError::NotFound);
             self.dialogs.engine = Some(EngineDialog::from_config(&self.config));
             return false;
@@ -324,13 +320,15 @@ impl ImproveChessApp {
         let repaint = ctx.clone();
         let notifier: ic_engine::process::Notifier = Arc::new(move || repaint.request_repaint());
         let settings = self.config.analysis_settings();
+        let options = entry.option_list();
+        let path = entry.path;
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         let spawned = std::thread::Builder::new()
             .name("engine-start".into())
             .spawn(move || {
                 let result = EngineProcess::spawn(&path, Some(notifier))
-                    .and_then(|p| Analyzer::new(p, settings));
+                    .and_then(|p| Analyzer::with_options(p, settings, &options));
                 if let Ok(a) = &result {
                     tracing::info!("engine started: {} ({})", a.engine_name(), path.display());
                 }
@@ -348,6 +346,17 @@ impl ImproveChessApp {
                 self.engine_error = Some(EngineError::Io(e));
                 false
             }
+        }
+    }
+
+    /// Reinicia a engine (outra engine ou outras opções), mantendo a análise
+    /// ligada se estava.
+    fn restart_engine(&mut self, ctx: &egui::Context) {
+        let was_on = self.analysis_on;
+        self.stop_engine();
+        self.engine_error = None;
+        if was_on && self.start_engine(ctx) {
+            self.analysis_on = true;
         }
     }
 
@@ -453,6 +462,13 @@ impl ImproveChessApp {
                 self.dialogs.engine = Some(EngineDialog::from_config(&self.config));
             }
             EngineAction::InsertLine(moves) => self.insert_engine_line(&moves),
+            EngineAction::SelectEngine(i) => {
+                if i != self.config.active_engine && i < self.config.engines.len() {
+                    self.config.active_engine = i;
+                    self.save_config();
+                    self.restart_engine(ctx);
+                }
+            }
         }
     }
 
@@ -964,23 +980,17 @@ impl ImproveChessApp {
     fn show_engine_dialog(&mut self, ctx: &egui::Context) {
         let tr = self.tr();
         if let Some(d) = &mut self.dialogs.engine {
-            match dialogs::engine_window(ctx, tr, d) {
+            match engine_settings::engine_window(ctx, tr, d) {
                 EngineDialogOutcome::Open => {}
                 EngineDialogOutcome::Cancelled => self.dialogs.engine = None,
                 EngineDialogOutcome::Saved => {
-                    let path = d.path.trim();
-                    self.config.engine_path = (!path.is_empty()).then(|| PathBuf::from(path));
+                    self.config.engines = std::mem::take(&mut d.engines);
+                    self.config.active_engine = d.active;
                     self.config.engine_threads = d.threads;
                     self.config.engine_hash_mb = d.hash_mb;
                     self.dialogs.engine = None;
                     self.save_config();
-                    // Reinicia a engine para aplicar as novas opções.
-                    let was_on = self.analysis_on;
-                    self.stop_engine();
-                    self.engine_error = None;
-                    if was_on && self.start_engine(ctx) {
-                        self.analysis_on = true;
-                    }
+                    self.restart_engine(ctx);
                 }
             }
         }
@@ -1041,12 +1051,22 @@ impl eframe::App for ImproveChessApp {
                         match self.side_tab {
                             SideTab::Engine => {
                                 let error = self.engine_error.as_ref().map(|e| tr.engine_error(e));
+                                let names: Vec<&str> = self
+                                    .config
+                                    .engines
+                                    .iter()
+                                    .map(|e| e.name.as_str())
+                                    .collect();
                                 let action = engine_panel::show(
                                     ui,
                                     tr,
-                                    self.analyzer.as_ref(),
-                                    self.engine_start.is_some(),
-                                    error.as_deref(),
+                                    &engine_panel::PanelState {
+                                        analyzer: self.analyzer.as_ref(),
+                                        starting: self.engine_start.is_some(),
+                                        error: error.as_deref(),
+                                        engines: &names,
+                                        active: self.config.active_engine,
+                                    },
                                 );
                                 if let Some(a) = action {
                                     self.handle_engine_action(a, &ctx);

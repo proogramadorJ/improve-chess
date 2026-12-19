@@ -18,6 +18,19 @@ pub enum EngineAction {
     /// Inserir na partida os lances de uma linha, a partir da posição analisada.
     /// Guarda os lances exibidos, para não depender de a linha mudar depois.
     InsertLine(Vec<UciMove>),
+    /// Trocar para outra engine cadastrada (índice).
+    SelectEngine(usize),
+}
+
+/// O que o painel mostra.
+pub struct PanelState<'a> {
+    pub analyzer: Option<&'a Analyzer>,
+    /// A engine está sendo iniciada em segundo plano.
+    pub starting: bool,
+    pub error: Option<&'a str>,
+    /// Nomes das engines cadastradas e a que está em uso.
+    pub engines: &'a [&'a str],
+    pub active: usize,
 }
 
 /// Lances de uma PV em SAN com numeração (`16...Dh5`, `17.Cf6+`, `gxf6`).
@@ -111,19 +124,41 @@ fn format_nps(nps: u64) -> String {
     }
 }
 
-pub fn show(
+/// Nome (ou seletor) da engine, ligar/parar, número de linhas e configuração.
+fn header(
     ui: &mut egui::Ui,
     tr: &Strings,
-    analyzer: Option<&Analyzer>,
-    starting: bool,
-    engine_error: Option<&str>,
+    state: &PanelState<'_>,
+    searching: bool,
 ) -> Option<EngineAction> {
+    let analyzer = state.analyzer;
     let mut action = None;
-    let searching = starting || analyzer.is_some_and(Analyzer::is_searching);
-
     ui.horizontal(|ui| {
-        let name = analyzer.map_or("Stockfish", Analyzer::engine_name);
-        ui.label(RichText::new(name).strong());
+        let configured = state
+            .engines
+            .get(state.active)
+            .copied()
+            .unwrap_or("Stockfish");
+        if state.engines.len() > 1 {
+            // Troca rápida de engine; o nome informado pela engine fica na dica.
+            let combo = egui::ComboBox::from_id_salt("engine_pick")
+                .selected_text(RichText::new(configured).strong())
+                .show_ui(ui, |ui| {
+                    for (i, name) in state.engines.iter().enumerate() {
+                        if ui.selectable_label(i == state.active, *name).clicked()
+                            && i != state.active
+                        {
+                            action = Some(EngineAction::SelectEngine(i));
+                        }
+                    }
+                });
+            if let Some(a) = analyzer {
+                combo.response.on_hover_text(a.engine_name());
+            }
+        } else {
+            let name = analyzer.map_or(configured, Analyzer::engine_name);
+            ui.label(RichText::new(name).strong());
+        }
         let toggle = if searching { tr.stop } else { tr.analyze };
         if ui.button(toggle).clicked() {
             action = Some(EngineAction::ToggleAnalysis);
@@ -153,6 +188,18 @@ pub fn show(
             }
         });
     });
+
+    action
+}
+
+pub fn show(ui: &mut egui::Ui, tr: &Strings, state: &PanelState<'_>) -> Option<EngineAction> {
+    let (analyzer, starting, engine_error) = (state.analyzer, state.starting, state.error);
+    let mut action = None;
+    let searching = starting || analyzer.is_some_and(Analyzer::is_searching);
+
+    if let Some(a) = header(ui, tr, state, searching) {
+        action = Some(a);
+    }
 
     if let Some(err) = engine_error {
         ui.colored_label(ui.visuals().error_fg_color, err);

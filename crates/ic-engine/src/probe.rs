@@ -5,7 +5,7 @@
 
 use std::{path::Path, process::Command};
 
-use crate::{EngineError, EngineProcess};
+use crate::{EngineError, EngineProcess, UciOption};
 
 /// Identificação informada pela engine em `id name` / `id author`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -13,6 +13,8 @@ pub struct EngineId {
     /// Texto completo de `id name` (ex.: `Stockfish 17.1`).
     pub full_name: String,
     pub author: String,
+    /// Opções declaradas pela engine.
+    pub options: Vec<UciOption>,
 }
 
 impl EngineId {
@@ -42,6 +44,7 @@ impl From<&EngineProcess> for EngineId {
         Self {
             full_name: engine.name().to_owned(),
             author: engine.author().to_owned(),
+            options: engine.options().to_vec(),
         }
     }
 }
@@ -66,6 +69,7 @@ mod tests {
         EngineId {
             full_name: name.to_owned(),
             author: String::new(),
+            options: Vec::new(),
         }
     }
 

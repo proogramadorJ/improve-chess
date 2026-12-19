@@ -17,6 +17,7 @@ use std::{
 
 use crate::{
     EngineError,
+    options::{UciOption, parse_option},
     uci::{UciMessage, parse_line},
 };
 
@@ -39,6 +40,8 @@ pub struct EngineProcess {
     path: PathBuf,
     name: String,
     author: String,
+    /// Opções declaradas no handshake.
+    options: Vec<UciOption>,
     child: Child,
     stdin: ChildStdin,
     events: Receiver<EngineEvent>,
@@ -114,6 +117,7 @@ impl EngineProcess {
             path,
             name: String::from("Engine UCI"),
             author: String::new(),
+            options: Vec::new(),
             child,
             stdin,
             events: rx,
@@ -144,6 +148,11 @@ impl EngineProcess {
                     match &msg {
                         UciMessage::IdName(n) => n.clone_into(&mut self.name),
                         UciMessage::IdAuthor(a) => a.clone_into(&mut self.author),
+                        UciMessage::Option(decl) => {
+                            if let Some(opt) = parse_option(decl) {
+                                self.options.push(opt);
+                            }
+                        }
                         _ => {}
                     }
                     if pred(&msg) {
@@ -192,6 +201,11 @@ impl EngineProcess {
 
     pub fn author(&self) -> &str {
         &self.author
+    }
+
+    /// Opções declaradas pela engine (`option name ...`).
+    pub fn options(&self) -> &[UciOption] {
+        &self.options
     }
 
     pub fn path(&self) -> &Path {
